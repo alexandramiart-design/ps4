@@ -6,8 +6,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.net.Uri
 import android.content.Intent
-import android.content.ClipboardManager
-import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -110,23 +108,6 @@ class MainActivity : Activity() {
             setOnClickListener { toggleServer() }
         }
         root.addView(toggle,LinearLayout.LayoutParams(-1,dp(58)).apply { topMargin=dp(18) })
-
-        val copy=label("▣   COPIER L’ADRESSE",13f,white,true).apply {
-            gravity=Gravity.CENTER
-            background=rounded(Color.rgb(30,37,59),18f,Color.rgb(61,70,102))
-            setPadding(dp(16),dp(16),dp(16),dp(16))
-            setOnClickListener {
-                val u=serverUrl()
-                if(!u.startsWith("http://")) {
-                    Toast.makeText(this@MainActivity,"Connecte le téléphone au Wi-Fi pour obtenir son adresse IP.",Toast.LENGTH_LONG).show()
-                    return@setOnClickListener
-                }
-                val cb=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                cb.setPrimaryClip(ClipData.newPlainText("Adresse Afterglow",u))
-                Toast.makeText(this@MainActivity,"Adresse copiée !",Toast.LENGTH_SHORT).show()
-            }
-        }
-        root.addView(copy,LinearLayout.LayoutParams(-1,dp(54)).apply { topMargin=dp(11) })
 
         val ftpButton=label("▤   EXPLORATEUR FTP DE LA PS4",13f,white,true).apply {
             gravity=Gravity.CENTER
