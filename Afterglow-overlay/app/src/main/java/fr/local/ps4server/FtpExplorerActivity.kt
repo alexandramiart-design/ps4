@@ -160,9 +160,25 @@ class FtpExplorerActivity : Activity() {
   }else files.forEach{row(it.name,it.isDirectory,true,it.length())}
   refreshActions()
  }
+ private fun fileIcon(name:String,dir:Boolean):String{
+  if(dir)return "📁"
+  return when(name.substringAfterLast('.', "").lowercase()){
+   "apk"->"📱"
+   "pkg"->"🎮"
+   "zip","7z","rar","tar","gz"->"🗜️"
+   "jpg","jpeg","png","gif","webp"->"🖼️"
+   "mp4","mkv","avi","mov"->"🎬"
+   "mp3","wav","flac","ogg"->"🎵"
+   "pdf"->"📕"
+   "txt","log","md"->"📝"
+   "elf","bin","dat","data"->"⚙️"
+   "exe","msi"->"💿"
+   else->"📄"
+  }
+ }
  private fun row(name:String,dir:Boolean,local:Boolean,size:Long=0){
   val line=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(15),dp(12),dp(15));if(name in selected)background=box(Color.rgb(65,35,115),14)}
-  line.addView(txt(if(dir)"📁"else"▤",30f),LinearLayout.LayoutParams(dp(58),dp(58)))
+  line.addView(txt(fileIcon(name,dir),30f),LinearLayout.LayoutParams(dp(58),dp(58)))
   val info=LinearLayout(this).apply{orientation=1}
   info.addView(txt(name,19f).apply{typeface=Typeface.DEFAULT_BOLD;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.MIDDLE})
   info.addView(txt(if(dir)"Dossier"else if(local)android.text.format.Formatter.formatFileSize(this@FtpExplorerActivity,size)else"Fichier",14f,muted))
