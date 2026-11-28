@@ -40,6 +40,7 @@ class FtpExplorerActivity : Activity() {
  private var copiedPhone=false
  private var copiedPath="/"
  private var cutOperation=false
+ private var listingRequest=0
  private val bg=Color.rgb(5,8,22)
  private val panel=Color.rgb(17,22,43)
  private val white=Color.rgb(246,247,255)
@@ -100,10 +101,64 @@ class FtpExplorerActivity : Activity() {
   toast("Connexion FTP en cours…")
   worker.execute{try{ftp?.close();ftp=FtpClient(h,n,u,pw);runOnUiThread{login.visibility=View.GONE;browser.visibility=View.VISIBLE;switch(false)}}catch(e:Exception){ftp=null;runOnUiThread{toast("Connexion impossible : "+(e.message?:"erreur FTP"))}}}
  }
- private fun switch(local:Boolean){phoneMode=local;selected.clear();ps4.background=if(local)box(panel)else glow();phone.background=if(local)glow()else box(panel);refreshActions();if(local){if(android.os.Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager()){requestPermission();return};phoneDir=Environment.getExternalStorageDirectory();listPhone()}else listRemote()}
+ private fun switch(local:Boolean){
+  phoneMode=local
+  listingRequest++
+  selected.clear()
+  ps4.background=if(local)box(panel)else glow()
+  phone.background=if(local)glow()else box(panel)
+  refreshActions()
+  if(local){
+   if(android.os.Build.VERSION.SDK_INT>=30&&!Environment.isExternalStorageManager()){
+    listing.removeAllViews();listing.addView(txt("Autorise l’accès aux fichiers du téléphone",16f,muted));requestPermission();return
+   }
+   phoneDir=Environment.getExternalStorageDirectory()
+   listPhone()
+  }else listRemote()
+ }
  private fun goUp(){if(phoneMode){phoneDir.parentFile?.let{phoneDir=it;listPhone()}}else{val s=path.text.toString().trimEnd('/');path.setText(s.substringBeforeLast('/',"").ifBlank{"/"});listRemote()}}
- private fun listRemote(){val client=ftp?:return;val dir=path.text.toString().ifBlank{"/"};worker.execute{try{val all=client.list(dir).sortedWith(compareByDescending<Entry>{it.directory}.thenBy{it.name.lowercase()});runOnUiThread{status.text="● Connecté : "+host.text+":"+port.text;listing.removeAllViews();all.forEach{row(it.name,it.directory,false)};refreshActions()}}catch(e:Exception){runOnUiThread{status.text="Erreur FTP : "+e.message}}}}
- private fun listPhone(){path.setText(phoneDir.absolutePath);listing.removeAllViews();if(phoneDir.parentFile!=null)row("..",true,true);phoneDir.listFiles()?.sortedWith(compareBy<File>{!it.isDirectory}.thenBy{it.name.lowercase()})?.forEach{row(it.name,it.isDirectory,true,it.length())};refreshActions()}
+ private fun listRemote(){
+  val client=ftp
+  if(client==null){listingRequest++;listing.removeAllViews();listing.addView(txt("Connecte-toi au serveur FTP de ta PS4",16f,muted));return}
+  val request=++listingRequest
+  val dir=path.text.toString().ifBlank{"/"}
+  listing.removeAllViews()
+  listing.addView(txt("Chargement des fichiers PS4…",15f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
+  worker.execute{
+   try{
+    val all=client.list(dir).sortedWith(compareByDescending<Entry>{it.directory}.thenBy{it.name.lowercase()})
+    runOnUiThread{
+     if(request!=listingRequest||phoneMode)return@runOnUiThread
+     status.text="● Connecté : "+host.text+":"+port.text
+     listing.removeAllViews()
+     if(all.isEmpty())listing.addView(txt("Ce dossier PS4 est vide",15f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
+     else all.forEach{row(it.name,it.directory,false)}
+     refreshActions()
+    }
+   }catch(e:Exception){
+    runOnUiThread{
+     if(request!=listingRequest||phoneMode)return@runOnUiThread
+     status.text="Erreur FTP : "+(e.message?:"connexion interrompue")
+     listing.removeAllViews()
+     listing.addView(txt("Impossible de charger les fichiers PS4. Vérifie la connexion FTP.\n"+(e.message?:""),14f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
+     refreshActions()
+    }
+   }
+  }
+ }
+ private fun listPhone(){
+  listingRequest++
+  path.setText(phoneDir.absolutePath)
+  listing.removeAllViews()
+  if(phoneDir.parentFile!=null)row("..",true,true)
+  val files=phoneDir.listFiles()?.sortedWith(compareBy<File>{!it.isDirectory}.thenBy{it.name.lowercase()})
+  if(files==null){
+   listing.addView(txt("Impossible de lire ce dossier du téléphone",15f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
+  }else if(files.isEmpty()){
+   listing.addView(txt("Ce dossier du téléphone est vide",15f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
+  }else files.forEach{row(it.name,it.isDirectory,true,it.length())}
+  refreshActions()
+ }
  private fun row(name:String,dir:Boolean,local:Boolean,size:Long=0){
   val line=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(15),dp(12),dp(15));if(name in selected)background=box(Color.rgb(65,35,115),14)}
   line.addView(txt(if(dir)"📁"else"▤",30f),LinearLayout.LayoutParams(dp(58),dp(58)))
