@@ -124,6 +124,14 @@ class MainActivity : Activity() {
         }
         root.addView(copy,LinearLayout.LayoutParams(-1,dp(54)).apply { topMargin=dp(11) })
 
+        val ftpButton=label("▤   EXPLORATEUR FTP DE LA PS4",13f,white,true).apply {
+            gravity=Gravity.CENTER
+            background=rounded(Color.rgb(30,37,59),18f,Color.rgb(61,70,102))
+            setPadding(dp(16),dp(16),dp(16),dp(16))
+            setOnClickListener { startActivity(Intent(this@MainActivity,FtpExplorerActivity::class.java)) }
+        }
+        root.addView(ftpButton,LinearLayout.LayoutParams(-1,dp(54)).apply { topMargin=dp(11) })
+
         backgroundButton=label("⚡  AUTORISER LE FONCTIONNEMENT EN ARRIÈRE-PLAN",12f,white,true).apply {
             gravity=Gravity.CENTER
             background=rounded(Color.rgb(30,37,59),18f,Color.rgb(61,70,102))
