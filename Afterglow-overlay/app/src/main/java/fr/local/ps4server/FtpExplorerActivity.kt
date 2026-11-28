@@ -378,14 +378,21 @@ class FtpExplorerActivity : Activity() {
         }
 
         /**
-         * Returns null only when the path is not a directory.
-         * Network/protocol errors and LIST failures are propagated.
+         * Returns null only when SIZE confirms that the path is a file.
+         * FTP 550 alone is ambiguous (missing path, access denied, or not a directory).
          */
         @Synchronized fun listOrNull(directory: String): List<Entry>? {
-            val reply = sendCommand("CWD ${safeArgument(directory)}")
-            if (reply.first == 550 || reply.first == 450) return null
-            expect(reply.second, 250)
-            return listCurrentDirectory()
+            val path = safeArgument(directory)
+            val cwdReply = sendCommand("CWD $path")
+            if (cwdReply.first == 250) return listCurrentDirectory()
+
+            if (cwdReply.first == 550 || cwdReply.first == 450) {
+                val sizeReply = sendCommand("SIZE $path")
+                if (sizeReply.first == 213) return null
+                error("Impossible de déterminer le type du chemin FTP : ${cwdReply.second}; SIZE : ${sizeReply.second}")
+            }
+
+            error(cwdReply.second)
         }
 
         @Synchronized fun download(remote: String, target: File, onProgress:(Long,Long)->Unit={_,_->}) {
