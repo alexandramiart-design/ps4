@@ -117,6 +117,10 @@ class MainActivity : Activity() {
             setPadding(dp(16),dp(16),dp(16),dp(16))
             setOnClickListener {
                 val u=serverUrl()
+                if(!u.startsWith("http://")) {
+                    Toast.makeText(this@MainActivity,"Connecte le téléphone au Wi-Fi pour obtenir son adresse IP.",Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
                 val cb=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 cb.setPrimaryClip(ClipData.newPlainText("Adresse Afterglow",u))
                 Toast.makeText(this@MainActivity,"Adresse copiée !",Toast.LENGTH_SHORT).show()
@@ -263,11 +267,14 @@ class MainActivity : Activity() {
         backgroundButton.visibility=if(isIgnoringBatteryOptimizations()) android.view.View.GONE else android.view.View.VISIBLE
     }
 
-    private fun serverUrl() = "http://" + localIp() + ":" + port + "/"
+    private fun serverUrl(): String {
+        val ip=localIp() ?: return "Adresse IP indisponible"
+        return "http://$ip:$port/"
+    }
 
     // Prefer the IPv4 address assigned to the active Wi-Fi connection.
     @Suppress("DEPRECATION")
-    private fun localIp(): String {
+    private fun localIp(): String? {
         try {
             val wifi = applicationContext.getSystemService(WIFI_SERVICE) as android.net.wifi.WifiManager
             val ip = wifi.connectionInfo?.ipAddress ?: 0
@@ -291,9 +298,9 @@ class MainActivity : Activity() {
                 .flatMap { it.inetAddresses.toList() }
             addresses.firstOrNull {
                 it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress
-            }?.hostAddress ?: "192.168.1.103"
+            }?.hostAddress
         } catch (_: Exception) {
-            "192.168.1.103"
+            null
         }
     }
 }
