@@ -473,8 +473,16 @@ class FtpExplorerActivity : Activity() {
                     expect(readReply(), 226, 250)
                     onProgress(transferred,if(total>0)total else transferred)
                 }
-                if(target.exists() && !target.delete()) error("Impossible de remplacer le fichier existant")
-                if(!partial.renameTo(target)) error("Impossible de finaliser le téléchargement")
+                if(target.exists() && !target.isFile) error("La destination existe mais n’est pas un fichier")
+                val backup=File(target.parentFile, target.name + ".bak")
+                if(backup.exists() && !backup.delete()) error("Impossible de nettoyer la sauvegarde précédente")
+                val hadOriginal=target.exists()
+                if(hadOriginal && !target.renameTo(backup)) error("Impossible de protéger le fichier existant")
+                if(!partial.renameTo(target)) {
+                    if(hadOriginal) backup.renameTo(target)
+                    error("Impossible de finaliser le téléchargement")
+                }
+                if(hadOriginal) backup.delete()
             } catch(e:Exception) {
                 partial.delete()
                 throw e
