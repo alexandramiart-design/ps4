@@ -25,6 +25,8 @@ class FtpExplorerActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var listing: LinearLayout
     private var sortMode = "Nom"
+    private lateinit var phoneAccess: Button
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private val dark = Color.rgb(8, 11, 24)
     private val card = Color.rgb(21, 26, 43)
     private val purple = Color.rgb(167, 139, 250)
@@ -39,13 +41,13 @@ class FtpExplorerActivity : Activity() {
         }
         scroll.addView(root)
         root.addView(TextView(this).apply {
-            text = "EXPLORATEUR FTP"
+            text = "AFTERGLOW  /  FTP"
             textSize = 23f
             setTextColor(white)
             setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Connexion au serveur FTP de ta PS4"
+            text = "Explore les fichiers de ta PS4"
             textSize = 13f
             setTextColor(Color.LTGRAY)
             setPadding(0, 6, 0, 18)
@@ -61,9 +63,10 @@ class FtpExplorerActivity : Activity() {
         root.addView(connect)
         connect.setOnClickListener { connect() }
 
-        val phoneAccess = button("📱  AUTORISER L’ACCÈS AUX FICHIERS")
+        phoneAccess = button("▣  AUTORISER L’ACCÈS AUX FICHIERS")
         root.addView(phoneAccess)
         phoneAccess.setOnClickListener { requestStorageAccess() }
+        updateStorageAccessVisibility()
 
         val sort = Spinner(this)
         sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
@@ -102,8 +105,12 @@ class FtpExplorerActivity : Activity() {
         root.addView(status)
         listing = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12, 12, 12, 12)
-            setBackgroundColor(card)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.rgb(15, 20, 36))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.rgb(45, 51, 76))
+            }
         }
         root.addView(listing)
         setContentView(scroll)
@@ -116,12 +123,24 @@ class FtpExplorerActivity : Activity() {
         setHintTextColor(Color.GRAY)
         textSize = 14f
         setSingleLine(true)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.rgb(15, 20, 36))
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), Color.rgb(61, 70, 102))
+        }
     }
 
     private fun button(textValue: String): Button = Button(this).apply {
         text = textValue
-        textSize = 11f
+        textSize = 12f
         isAllCaps = false
+        setTextColor(white)
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.rgb(49, 46, 129), Color.rgb(91, 33, 182))
+        ).apply { cornerRadius = dp(14).toFloat() }
+        stateListAnimator = null
     }
 
     private fun connect() {
@@ -250,10 +269,20 @@ class FtpExplorerActivity : Activity() {
         return "upload.bin"
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::phoneAccess.isInitialized) updateStorageAccessVisibility()
+    }
+
+    private fun updateStorageAccessVisibility() {
+        val granted = android.os.Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+        phoneAccess.visibility = if (granted) android.view.View.GONE else android.view.View.VISIBLE
+    }
+
     private fun requestStorageAccess() {
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             if (Environment.isExternalStorageManager()) {
-                message("Accès aux fichiers déjà autorisé")
+                updateStorageAccessVisibility()
                 return
             }
             try {
