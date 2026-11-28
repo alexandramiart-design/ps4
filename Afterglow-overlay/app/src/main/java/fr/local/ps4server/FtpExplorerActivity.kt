@@ -80,6 +80,8 @@ class FtpExplorerActivity : Activity() {
   ps4.setOnClickListener{if(phoneMode)switch(false)else listRemote()}
   ps4.setOnLongClickListener{disconnect();true}
   phone.setOnClickListener{if(!phoneMode)switch(true)else listPhone()}
+  val disconnectButton=txt("×",25f,white).apply{gravity=Gravity.CENTER;setOnClickListener{disconnect()};contentDescription="Déconnecter le FTP"}
+  tabs.addView(disconnectButton,LinearLayout.LayoutParams(dp(42),dp(64)))
   browser.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   val scroll=ScrollView(this).apply{isFillViewport=true;background=box(panel,18,Color.rgb(40,58,115))}
   listing=LinearLayout(this).apply{orientation=1;setPadding(dp(9),dp(7),dp(9),dp(7))}
@@ -163,7 +165,10 @@ class FtpExplorerActivity : Activity() {
  private fun download(n:String){val c=ftp?:return;val remote=remotePath(path.text.toString(),n);val f=File(getExternalFilesDir("Downloads")?:filesDir,n);worker.execute{try{downloadRecursively(remote,f,c);runOnUiThread{toast("Téléchargé dans Afterglow/Downloads")}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
  private fun requestPermission(){if(android.os.Build.VERSION.SDK_INT>=30){try{startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+packageName)))}catch(_:Exception){startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))}}else toast("Utilise le sélecteur Android")}
  private fun refreshPermission(){if(!::permission.isInitialized)return;permission.visibility=if(android.os.Build.VERSION.SDK_INT>=30&&Environment.isExternalStorageManager())View.GONE else View.VISIBLE}
- override fun onResume(){super.onResume();refreshPermission()}
+ override fun onResume(){
+  super.onResume();refreshPermission()
+  if(phoneMode && android.os.Build.VERSION.SDK_INT>=30 && Environment.isExternalStorageManager()) listPhone()
+ }
  private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
  override fun onDestroy(){try{ftp?.close()}catch(_:Exception){};worker.shutdown();super.onDestroy()}
     data class Entry(val name: String, val directory: Boolean)
