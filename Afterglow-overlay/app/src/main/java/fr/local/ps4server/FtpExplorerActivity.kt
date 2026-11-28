@@ -482,24 +482,26 @@ class FtpExplorerActivity : Activity() {
         }
 
         @Synchronized fun upload(source: File, remote: String, onProgress:(Long,Long)->Unit={_,_->}) {
+            require(source.isFile && source.canRead()) { "Fichier local illisible : ${source.name}" }
             val total=source.length()
-            val data=pasv()
-            command("STOR ${safeArgument(remote)}", 125, 150)
             var transferred=0L
-            source.inputStream().use { input ->
-                data.getOutputStream().use { output ->
-                    val buffer=ByteArray(64*1024)
-                    while(true){
-                        val count=input.read(buffer)
-                        if(count<0)break
-                        output.write(buffer,0,count)
-                        transferred+=count
-                        onProgress(transferred,total)
+            pasv().use { data ->
+                command("STOR ${safeArgument(remote)}", 125, 150)
+                source.inputStream().use { input ->
+                    data.getOutputStream().use { output ->
+                        val buffer=ByteArray(64*1024)
+                        while(true){
+                            val count=input.read(buffer)
+                            if(count<0)break
+                            output.write(buffer,0,count)
+                            transferred+=count
+                            onProgress(transferred,total)
+                        }
+                        output.flush()
                     }
-                    output.flush()
                 }
+                expect(readReply(), 226, 250)
             }
-            expect(readReply(), 226, 250)
             onProgress(transferred,total)
         }
 
@@ -521,8 +523,13 @@ class FtpExplorerActivity : Activity() {
             val parent=normalized.substringBeforeLast('/', "").ifBlank { "/" }
             require(name.isNotBlank() && name != "." && name != "..") { "Nom de fichier invalide" }
             command("CWD ${safeArgument(parent)}", 250)
-            deleteCurrentEntry(name,onProgress)
-            command("CWD ${safeArgument(parent)}", 250)
+            try {
+                deleteCurrentEntry(name,onProgress)
+            } finally {
+                // A failed recursive delete may leave the server inside a child folder.
+                // Restore the containing directory so the next FTP action starts predictably.
+                try { command("CWD ${safeArgument(parent)}", 250) } catch (_: Exception) {}
+            }
         }
 
         private fun deleteCurrentEntry(name:String,onProgress:(String)->Unit) {
