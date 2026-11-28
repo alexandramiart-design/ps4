@@ -148,9 +148,19 @@ class FtpExplorerActivity : Activity() {
   "Supprimer"->{val names=selected.toList();selected.clear();refreshActions();if(phoneMode){names.forEach{File(phoneDir,it).deleteRecursively()};listPhone()}else{val c=ftp?:return;worker.execute{try{names.forEach{c.delete(remotePath(path.text.toString(),it))};runOnUiThread{toast("Suppression terminée");listRemote()}}catch(e:Exception){runOnUiThread{toast("Suppression impossible : "+e.message);listRemote()}}}}}
  } }
  private fun remotePath(parent:String,name:String):String{val base=parent.trim().trimEnd('/');return (if(base.isEmpty())"" else base)+"/"+name}
- private fun upload(f:File){val c=ftp?:return;if(!f.isFile){toast("Sélectionne un fichier");return};val dest=path.text.toString().trimEnd('/')+"/"+f.name;worker.execute{try{c.upload(f,dest);runOnUiThread{toast("Envoyé : "+f.name);listRemote()}}catch(e:Exception){runOnUiThread{toast("Envoi impossible : "+e.message)}}}}
- private fun downloadToPhone(n:String){val c=ftp?:return;val remote=remotePath(copiedPath,n);worker.execute{try{c.download(remote,File(phoneDir,n));runOnUiThread{toast("Copié sur le téléphone");listPhone()}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
- private fun download(n:String){val c=ftp?:return;val remote=remotePath(path.text.toString(),n);val f=File(getExternalFilesDir("Downloads")?:filesDir,n);worker.execute{try{c.download(remote,f);runOnUiThread{toast("Téléchargé dans Afterglow/Downloads")}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
+ private fun uploadRecursively(source:File,destination:String,c:FtpClient){
+  if(source.isDirectory){c.makeDirectory(destination);source.listFiles()?.forEach{uploadRecursively(it,remotePath(destination,it.name),c)}?:error("Dossier local illisible")}
+  else c.upload(source,destination)
+ }
+ private fun downloadRecursively(source:String,target:File,c:FtpClient){
+  val entries=try{c.list(source)}catch(_:Exception){null}
+  if(entries==null){c.download(source,target);return}
+  if(!target.exists()&&!target.mkdirs())error("Impossible de créer le dossier local")
+  entries.forEach{downloadRecursively(remotePath(source,it.name),File(target,it.name),c)}
+ }
+ private fun upload(f:File){val c=ftp?:return;val dest=remotePath(path.text.toString(),f.name);worker.execute{try{uploadRecursively(f,dest,c);runOnUiThread{toast("Envoyé : "+f.name);listRemote()}}catch(e:Exception){runOnUiThread{toast("Envoi impossible : "+e.message)}}}}
+ private fun downloadToPhone(n:String){val c=ftp?:return;val remote=remotePath(copiedPath,n);worker.execute{try{downloadRecursively(remote,File(phoneDir,n),c);runOnUiThread{toast("Copié sur le téléphone");listPhone()}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
+ private fun download(n:String){val c=ftp?:return;val remote=remotePath(path.text.toString(),n);val f=File(getExternalFilesDir("Downloads")?:filesDir,n);worker.execute{try{downloadRecursively(remote,f,c);runOnUiThread{toast("Téléchargé dans Afterglow/Downloads")}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
  private fun requestPermission(){if(android.os.Build.VERSION.SDK_INT>=30){try{startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+packageName)))}catch(_:Exception){startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))}}else toast("Utilise le sélecteur Android")}
  private fun refreshPermission(){if(!::permission.isInitialized)return;permission.visibility=if(android.os.Build.VERSION.SDK_INT>=30&&Environment.isExternalStorageManager())View.GONE else View.VISIBLE}
  override fun onResume(){super.onResume();refreshPermission()}
@@ -188,6 +198,7 @@ class FtpExplorerActivity : Activity() {
         }
 
         @Synchronized private fun command(value: String, vararg expected: Int): Int {
+            require(!value.contains('\r') && !value.contains('\n')) { "Commande FTP invalide" }
             writer.write(value + "\r\n")
             writer.flush()
             val reply = readReply()
@@ -217,8 +228,12 @@ class FtpExplorerActivity : Activity() {
             expect(lastReply, 227)
             val n = Regex("(\\d{1,3}),(\\d{1,3}),(\\d{1,3}),(\\d{1,3}),(\\d{1,3}),(\\d{1,3})")
                 .find(lastReply)?.groupValues?.drop(1)?.map { it.toInt() } ?: error("PASV invalide")
+            if(n.any { it !in 0..255 }) error("Adresse PASV invalide")
+            val dataPort=n[4]*256+n[5]
+            if(dataPort !in 1..65535) error("Port PASV invalide")
+            // Prefer the FTP control peer: some console FTP servers advertise a bad PASV IP.
             return Socket().apply {
-                connect(InetSocketAddress(n.take(4).joinToString("."), n[4] * 256 + n[5]), 7000)
+                connect(InetSocketAddress(control.inetAddress, dataPort), 7000)
                 soTimeout = 30000
             }
         }
@@ -234,8 +249,8 @@ class FtpExplorerActivity : Activity() {
                 val parts = line.trim().split(Regex("\\s+"), limit = 9)
                 if (parts.size < 9) null else {
                     val name = parts[8]
-                    if (name == "." || name.isBlank()) null
-                    else Entry(name, parts[0].startsWith("d") || parts[0].startsWith("l"))
+                    if (name == "." || name == ".." || name.isBlank()) null
+                    else Entry(name, parts[0].startsWith("d"))
                 }
             }
         }
