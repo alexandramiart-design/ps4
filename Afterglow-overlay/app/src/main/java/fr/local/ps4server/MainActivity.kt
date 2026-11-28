@@ -256,8 +256,36 @@ class MainActivity : Activity() {
     }
 
     private fun serverUrl() = "http://" + localIp() + ":" + port + "/"
-    private fun localIp():String = try {
-        NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }
-            .firstOrNull { it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress }?.hostAddress ?: "IP indisponible"
-    } catch(_:Exception) { "IP indisponible" }
+
+    // Prefer the IPv4 address assigned to the active Wi-Fi connection.
+    @Suppress("DEPRECATION")
+    private fun localIp(): String {
+        try {
+            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as android.net.wifi.WifiManager
+            val ip = wifi.connectionInfo?.ipAddress ?: 0
+            if (ip != 0) {
+                val wifiAddress = listOf(
+                    ip and 0xff,
+                    (ip shr 8) and 0xff,
+                    (ip shr 16) and 0xff,
+                    (ip shr 24) and 0xff
+                ).joinToString(".")
+                if (wifiAddress != "0.0.0.0") return wifiAddress
+            }
+        } catch (_: Exception) {}
+
+        // Fallback for devices that do not expose the Wi-Fi address above.
+        return try {
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+            val addresses = interfaces
+                .filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("rmnet") }
+                .sortedBy { if (it.name.startsWith("wlan") || it.name.startsWith("wifi")) 0 else 1 }
+                .flatMap { it.inetAddresses.toList() }
+            addresses.firstOrNull {
+                it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress
+            }?.hostAddress ?: "IP indisponible"
+        } catch (_: Exception) {
+            "IP indisponible"
+        }
+    }
 }
