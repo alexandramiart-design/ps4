@@ -174,11 +174,23 @@ class FtpExplorerActivity : Activity() {
  private fun refreshActions(){
   if(!::actions.isInitialized)return
   actions.removeAllViews()
-  val options=mutableListOf<String>()
-  if(selected.isNotEmpty()) options.addAll(listOf("Copier","Couper",if(phoneMode)"Envoyer"else"Télécharger","Supprimer"))
-  if(copied.isNotEmpty()) options.add("Coller")
+  val options=mutableListOf<Pair<String,String>>()
+  if(selected.isNotEmpty()) options.addAll(listOf("Copier" to "⧉","Couper" to "✂","Supprimer" to "🗑"))
+  if(copied.isNotEmpty()) options.add("Coller" to "📋")
   actions.visibility=if(options.isEmpty())View.GONE else View.VISIBLE
-  options.forEach{a->actions.addView(txt(a,10f).apply{gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD;setOnClickListener{act(a)}},LinearLayout.LayoutParams(0,-1,1f))}
+  options.forEach{(action,icon)->
+   val item=LinearLayout(this).apply{
+    orientation=LinearLayout.VERTICAL
+    gravity=Gravity.CENTER
+    isClickable=true
+    isFocusable=true
+    setPadding(dp(4),dp(5),dp(4),dp(5))
+    addView(txt(icon,21f).apply{gravity=Gravity.CENTER})
+    addView(txt(action,11f,white).apply{gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD})
+    setOnClickListener{act(action)}
+   }
+   actions.addView(item,LinearLayout.LayoutParams(0,-1,1f))
+  }
  }
  private fun act(a:String){when(a){
   "Copier","Couper"->{
@@ -202,7 +214,6 @@ class FtpExplorerActivity : Activity() {
     runOnUiThread{copied= emptyList();cutOperation=false;refreshActions();toast(if(move)"Déplacement terminé"else"Copie terminée");if(phoneMode)listPhone()else listRemote()}
    }catch(e:Exception){runOnUiThread{toast("Collage interrompu : "+(e.message?:"erreur FTP"))}}}
   }
-  "Envoyer","Télécharger"->{val names=selected.toList();selected.clear();refreshActions();if(phoneMode)names.forEach{upload(File(phoneDir,it))}else names.forEach{download(it)}}
   "Supprimer"->{val names=selected.toList();selected.clear();refreshActions();if(phoneMode){val failed=names.filterNot{File(phoneDir,it).deleteRecursively()};toast(if(failed.isEmpty())"Suppression terminée" else "Suppression impossible : "+failed.joinToString());listPhone()}else{val c=ftp?:return;worker.execute{try{names.forEach{c.delete(remotePath(remoteDir,it))};runOnUiThread{toast("Suppression terminée");listRemote()}}catch(e:Exception){runOnUiThread{toast("Suppression impossible : "+e.message);listRemote()}}}}}
  } }
  private fun remotePath(parent:String,name:String):String{val base=parent.trim().trimEnd('/');return (if(base.isEmpty())"" else base)+"/"+name}
