@@ -2,6 +2,9 @@ package fr.local.ps4server
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Build
+import android.os.PowerManager
+import android.net.Uri
 import android.content.Intent
 import android.content.ClipboardManager
 import android.content.ClipData
@@ -19,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var address: TextView
     private lateinit var toggle: TextView
     private var requestedRunning = false
+    private val batteryRequestCode = 4201
     private val port = ServerService.PORT
     private val bg = Color.rgb(8,11,24)
     private val panel = Color.rgb(21,26,43)
@@ -119,6 +123,21 @@ class MainActivity : Activity() {
         }
         root.addView(copy,LinearLayout.LayoutParams(-1,dp(54)).apply { topMargin=dp(11) })
 
+        val battery=label("⚡  AUTORISER LE FONCTIONNEMENT EN ARRIÈRE-PLAN",12f,white,true).apply {
+            gravity=Gravity.CENTER
+            background=rounded(Color.rgb(30,37,59),18f,Color.rgb(61,70,102))
+            setPadding(dp(12),dp(15),dp(12),dp(15))
+            setOnClickListener { requestBackgroundExemption() }
+        }
+        root.addView(battery,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(11) })
+
+        val settings=label("RÉGLAGES DE L’APPLICATION",11f,purple,true).apply {
+            gravity=Gravity.CENTER
+            setPadding(dp(12),dp(14),dp(12),dp(14))
+            setOnClickListener { openAppSettings() }
+        }
+        root.addView(settings,LinearLayout.LayoutParams(-1,-2))
+
         val info=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(18),dp(16),dp(18),dp(16))
@@ -139,13 +158,78 @@ class MainActivity : Activity() {
 
     private fun toggleServer() {
         if(requestedRunning) {
-            startService(Intent(this,ServerService::class.java).setAction(ServerService.ACTION_STOP))
-            requestedRunning=false
+            try {
+                startService(Intent(this,ServerService::class.java).setAction(ServerService.ACTION_STOP))
+                requestedRunning=false
+                refresh()
+                Toast.makeText(this,"Arrêt du serveur demandé",Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this,"Impossible d’arrêter le serveur : ${e.localizedMessage ?: "erreur"}",Toast.LENGTH_LONG).show()
+            }
         } else {
-            startForegroundService(Intent(this,ServerService::class.java).setAction("START"))
-            requestedRunning=true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !isIgnoringBatteryOptimizations()) {
+                requestBackgroundExemption()
+                return
+            }
+            startLocalServer()
         }
-        refresh()
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        return power.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun requestBackgroundExemption() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isIgnoringBatteryOptimizations()) {
+            Toast.makeText(this,"Optimisations batterie déjà désactivées pour Afterglow",Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                .setData(Uri.parse("package:$packageName"))
+            startActivityForResult(intent,batteryRequestCode)
+        } catch (_: Exception) {
+            openAppSettings()
+            Toast.makeText(this,"Dans Batterie, autorise Afterglow à fonctionner sans restriction",Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for compatibility with the project's activity setup")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if (requestCode == batteryRequestCode) {
+            if (isIgnoringBatteryOptimizations()) {
+                Toast.makeText(this,"Optimisations batterie ignorées pour Afterglow",Toast.LENGTH_SHORT).show()
+                startLocalServer()
+            } else {
+                Toast.makeText(this,"Autorise Afterglow sans restriction batterie, puis appuie sur DÉMARRER.",Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun openAppSettings() {
+        try {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            Toast.makeText(this,"Ouvre les paramètres Android > Applications > Afterglow",Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startLocalServer() {
+        try {
+            val intent=Intent(this,ServerService::class.java).setAction(ServerService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            requestedRunning=true
+            refresh()
+            Toast.makeText(this,"Démarrage du serveur Afterglow…",Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            requestedRunning=false
+            refresh()
+            Toast.makeText(this,"Démarrage impossible : ${e.localizedMessage ?: e.javaClass.simpleName}",Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refresh() {
