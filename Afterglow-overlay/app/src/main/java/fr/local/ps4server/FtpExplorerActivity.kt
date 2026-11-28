@@ -52,9 +52,9 @@ class FtpExplorerActivity : Activity() {
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);build()}
  private fun build(){
   val root=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(16),dp(14),dp(12));setBackgroundColor(bg)}
-  root.addView(txt("✦  AFTERGLOW                                      PS4",22f).apply{typeface=Typeface.DEFAULT_BOLD;setPadding(0,0,0,dp(14))})
   login=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(18),dp(16),dp(18));background=box(panel,22,Color.rgb(75,48,145))}
-  login.addView(txt("Connexion FTP",25f).apply{typeface=Typeface.DEFAULT_BOLD})
+  login.addView(txt("✦  AFTERGLOW  PS4",22f).apply{typeface=Typeface.DEFAULT_BOLD})
+  login.addView(txt("Connexion FTP",25f).apply{typeface=Typeface.DEFAULT_BOLD;setPadding(0,dp(12),0,0)})
   login.addView(txt("Connecte-toi au serveur FTP de ta PS4",13f,muted))
   val p=getSharedPreferences("ftp_settings",MODE_PRIVATE)
   host=edit("Adresse IP",p.getString("host","")?:"")
@@ -70,35 +70,25 @@ class FtpExplorerActivity : Activity() {
   permission.setOnClickListener{requestPermission()}
   root.addView(login)
   browser=LinearLayout(this).apply{orientation=1;visibility=View.GONE}
-  val header=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  val titles=LinearLayout(this).apply{orientation=1}
-  titles.addView(txt("Explorateur de fichiers",21f).apply{typeface=Typeface.DEFAULT_BOLD})
-  status=txt("● Connecté à la PS4",12f,Color.rgb(0,220,105));titles.addView(status)
-  header.addView(titles,LinearLayout.LayoutParams(0,-2,1f))
-  header.addView(txt("FTP",14f,Color.GREEN).apply{gravity=Gravity.CENTER;background=box(Color.rgb(0,80,45),24,Color.GREEN);setPadding(dp(13),dp(7),dp(13),dp(7))})
-  header.addView(txt("⏻",27f).apply{gravity=Gravity.CENTER;background=box(Color.rgb(125,20,55),14,Color.RED);setPadding(dp(10),dp(2),dp(10),dp(2));setOnClickListener{try{ftp?.close()}catch(_:Exception){};ftp=null;login.visibility=View.VISIBLE;browser.visibility=View.GONE}},LinearLayout.LayoutParams(dp(52),dp(46)).apply{leftMargin=dp(9)})
-  browser.addView(header,LinearLayout.LayoutParams(-1,dp(60)))
-  val nav=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL}
-  val up=btn("⌂");path=edit("Chemin","/");val refresh=btn("↻")
-  nav.addView(up,LinearLayout.LayoutParams(dp(48),dp(48)))
-  nav.addView(path,LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(6);rightMargin=dp(6)})
-  nav.addView(refresh,LinearLayout.LayoutParams(dp(48),dp(48)))
-  up.setOnClickListener{goUp()};refresh.setOnClickListener{if(phoneMode)listPhone() else listRemote()}
-  browser.addView(nav,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6);bottomMargin=dp(7)})
-  val tabs=LinearLayout(this).apply{orientation=0;background=box(panel,16,Color.rgb(58,65,125));setPadding(dp(3),dp(3),dp(3),dp(3))}
-  ps4=txt("PS4 (FTP)",13f).apply{gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD;background=glow()}
-  phone=txt("Fichiers du téléphone",13f).apply{gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD}
-  tabs.addView(ps4,LinearLayout.LayoutParams(0,dp(50),1f));tabs.addView(phone,LinearLayout.LayoutParams(0,dp(50),1f))
-  ps4.setOnClickListener{switch(false)};phone.setOnClickListener{switch(true)}
-  browser.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
-  val scroll=ScrollView(this).apply{isFillViewport=true;background=box(panel,16,Color.rgb(40,58,115))}
-  listing=LinearLayout(this).apply{orientation=1;setPadding(dp(7),dp(5),dp(7),dp(5))}
+  path=edit("Chemin","/")
+  status=txt("● Connecté à la PS4",12f,Color.rgb(0,220,105))
+  val tabs=LinearLayout(this).apply{orientation=0;background=box(panel,18,Color.rgb(58,65,125));setPadding(dp(3),dp(3),dp(3),dp(3))}
+  ps4=txt("PS4 (FTP)",16f).apply{gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD;background=glow()}
+  phone=txt("Fichiers du téléphone",16f).apply{gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD}
+  tabs.addView(ps4,LinearLayout.LayoutParams(0,dp(64),1f));tabs.addView(phone,LinearLayout.LayoutParams(0,dp(64),1f))
+  ps4.setOnClickListener{if(phoneMode)switch(false)else listRemote()}
+  ps4.setOnLongClickListener{disconnect();true}
+  phone.setOnClickListener{if(!phoneMode)switch(true)else listPhone()}
+  browser.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
+  val scroll=ScrollView(this).apply{isFillViewport=true;background=box(panel,18,Color.rgb(40,58,115))}
+  listing=LinearLayout(this).apply{orientation=1;setPadding(dp(9),dp(7),dp(9),dp(7))}
   scroll.addView(listing);browser.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER;background=box(Color.rgb(28,17,58),16,Color.rgb(190,70,255));visibility=View.GONE}
   browser.addView(actions,LinearLayout.LayoutParams(-1,dp(62)).apply{topMargin=dp(8)})
   root.addView(browser,LinearLayout.LayoutParams(-1,0,1f))
   setContentView(root);refreshPermission()
  }
+ private fun disconnect(){try{ftp?.close()}catch(_:Exception){};ftp=null;login.visibility=View.VISIBLE;browser.visibility=View.GONE;phoneMode=false;selected.clear();refreshActions()}
  private fun connect(){
   val h=host.text.toString().trim();val n=port.text.toString().toIntOrNull()?:2121
   if(h.isBlank()||n !in 1..65535){toast("Adresse IP ou port invalide");return}
@@ -112,11 +102,11 @@ class FtpExplorerActivity : Activity() {
  private fun listRemote(){val client=ftp?:return;val dir=path.text.toString().ifBlank{"/"};worker.execute{try{val all=client.list(dir).sortedWith(compareByDescending<Entry>{it.directory}.thenBy{it.name.lowercase()});runOnUiThread{status.text="● Connecté : "+host.text+":"+port.text;listing.removeAllViews();all.forEach{row(it.name,it.directory,false)};refreshActions()}}catch(e:Exception){runOnUiThread{status.text="Erreur FTP : "+e.message}}}}
  private fun listPhone(){path.setText(phoneDir.absolutePath);listing.removeAllViews();phoneDir.listFiles()?.sortedWith(compareBy<File>{!it.isDirectory}.thenBy{it.name.lowercase()})?.forEach{row(it.name,it.isDirectory,true,it.length())};refreshActions()}
  private fun row(name:String,dir:Boolean,local:Boolean,size:Long=0){
-  val line=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(9),dp(8),dp(9));if(name in selected)background=box(Color.rgb(65,35,115),12)}
-  line.addView(txt(if(dir)"📁"else"▤",22f),LinearLayout.LayoutParams(dp(42),dp(42)))
+  val line=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(15),dp(12),dp(15));if(name in selected)background=box(Color.rgb(65,35,115),14)}
+  line.addView(txt(if(dir)"📁"else"▤",30f),LinearLayout.LayoutParams(dp(58),dp(58)))
   val info=LinearLayout(this).apply{orientation=1}
-  info.addView(txt(name,15f).apply{typeface=Typeface.DEFAULT_BOLD;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.MIDDLE})
-  info.addView(txt(if(dir)"Dossier"else if(local)android.text.format.Formatter.formatFileSize(this@FtpExplorerActivity,size)else"Fichier",11f,muted))
+  info.addView(txt(name,19f).apply{typeface=Typeface.DEFAULT_BOLD;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.MIDDLE})
+  info.addView(txt(if(dir)"Dossier"else if(local)android.text.format.Formatter.formatFileSize(this@FtpExplorerActivity,size)else"Fichier",14f,muted))
   line.addView(info,LinearLayout.LayoutParams(0,-2,1f));listing.addView(line)
   line.setOnClickListener{if(selected.isNotEmpty())toggle(name,line)else if(dir){if(local){phoneDir=File(phoneDir,name);listPhone()}else{val cur=path.text.toString().trimEnd('/');path.setText(if(name=="..")cur.substringBeforeLast('/',"").ifBlank{"/"}else if(cur.isBlank())"/"+name else cur+"/"+name);listRemote()}}else if(local)toggle(name,line)else download(name)}
   line.setOnLongClickListener{toggle(name,line);true}
