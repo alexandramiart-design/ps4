@@ -57,16 +57,25 @@ class ServerService : Service() {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .build()
-        startForeground(1, notification)
-        acquireRuntimeLocks()
-
         try {
+            startForeground(1, notification)
+            acquireRuntimeLocks()
+
             // Refresh bundled web assets on every start so an app update cannot
             // leave an older cached payload or exploit page in filesDir.
             installAssets(overwrite = true)
             if (server == null) startHttpServer()
-        } catch (_: Exception) {
-            stopSelf()
+        } catch (e: Exception) {
+            server?.stop()
+            server = null
+            releaseRuntimeLocks()
+            if (Build.VERSION.SDK_INT >= 24) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+            stopSelf(startId)
         }
         return START_STICKY
     }
