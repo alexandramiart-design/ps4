@@ -357,10 +357,10 @@ class FtpExplorerActivity : Activity() {
         }
 
         private fun listCurrentDirectory(): List<Entry> {
-            val data = pasv()
-            command("LIST", 125, 150)
-            val lines = data.getInputStream().bufferedReader().readLines()
-            data.close()
+            val lines = pasv().use { data ->
+                command("LIST", 125, 150)
+                data.getInputStream().bufferedReader().use { it.readLines() }
+            }
             expect(readReply(), 226, 250)
             return lines.mapNotNull { line ->
                 val parts = line.trim().split(Regex("\\s+"), limit = 9)
@@ -393,23 +393,35 @@ class FtpExplorerActivity : Activity() {
                 val reply=sendCommand("SIZE ${safeArgument(remote)}")
                 if(reply.first==213) reply.second.substringAfter(' ').trim().toLongOrNull()?:-1L else -1L
             } catch(_:Exception){-1L}
-            val data=pasv()
-            command("RETR ${safeArgument(remote)}", 125, 150)
-            var transferred=0L
-            data.getInputStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer=ByteArray(64*1024)
-                    while(true){
-                        val count=input.read(buffer)
-                        if(count<0)break
-                        output.write(buffer,0,count)
-                        transferred+=count
-                        onProgress(transferred,total)
+            target.parentFile?.let { if(!it.exists()&&!it.mkdirs()) error("Impossible de créer le dossier local") }
+            val partial=File(target.parentFile, target.name + ".part")
+            if(partial.exists() && !partial.delete()) error("Impossible de nettoyer le téléchargement précédent")
+            try {
+                pasv().use { data ->
+                    command("RETR ${safeArgument(remote)}", 125, 150)
+                    var transferred=0L
+                    data.getInputStream().use { input ->
+                        partial.outputStream().use { output ->
+                            val buffer=ByteArray(64*1024)
+                            while(true){
+                                val count=input.read(buffer)
+                                if(count<0)break
+                                output.write(buffer,0,count)
+                                transferred+=count
+                                onProgress(transferred,total)
+                            }
+                            output.flush()
+                        }
                     }
+                    expect(readReply(), 226, 250)
+                    onProgress(transferred,if(total>0)total else transferred)
                 }
+                if(target.exists() && !target.delete()) error("Impossible de remplacer le fichier existant")
+                if(!partial.renameTo(target)) error("Impossible de finaliser le téléchargement")
+            } catch(e:Exception) {
+                partial.delete()
+                throw e
             }
-            expect(readReply(), 226, 250)
-            onProgress(transferred,if(total>0)total else transferred)
         }
 
         @Synchronized fun upload(source: File, remote: String, onProgress:(Long,Long)->Unit={_,_->}) {
