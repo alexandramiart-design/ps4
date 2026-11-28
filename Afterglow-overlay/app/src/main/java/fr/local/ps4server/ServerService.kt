@@ -4,6 +4,8 @@ import android.app.*
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.net.wifi.WifiManager
 import androidx.core.app.NotificationCompat
 import fi.iki.elonen.NanoHTTPD
 import java.io.File
@@ -18,6 +20,8 @@ class ServerService : Service() {
 
     private var server: NanoHTTPD? = null
     private lateinit var siteRoot: File
+    private var cpuLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -29,6 +33,7 @@ class ServerService : Service() {
             // Close the listening socket immediately before stopping the service.
             server?.stop()
             server = null
+            releaseRuntimeLocks()
             if (Build.VERSION.SDK_INT >= 24) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
@@ -52,6 +57,7 @@ class ServerService : Service() {
             .setOngoing(true)
             .build()
         startForeground(1, notification)
+        acquireRuntimeLocks()
 
         try {
             // Refresh bundled web assets on every start so an app update cannot
@@ -62,6 +68,32 @@ class ServerService : Service() {
             stopSelf()
         }
         return START_STICKY
+    }
+
+    // Keep the CPU and Wi-Fi radio awake while the user-started local server is active.
+    // This improves reliability with the phone screen off; Android/OEM power policies may still vary.
+    private fun acquireRuntimeLocks() {
+        if (cpuLock?.isHeld != true) {
+            val power = getSystemService(POWER_SERVICE) as PowerManager
+            cpuLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Afterglow:LocalServer").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+        if (wifiLock?.isHeld != true) {
+            val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Afterglow:LocalServerWiFi").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+    }
+
+    private fun releaseRuntimeLocks() {
+        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
+        try { if (cpuLock?.isHeld == true) cpuLock?.release() } catch (_: Exception) {}
+        wifiLock = null
+        cpuLock = null
     }
 
     private fun installAssets(overwrite: Boolean) {
@@ -125,6 +157,7 @@ class ServerService : Service() {
     override fun onDestroy() {
         server?.stop()
         server = null
+        releaseRuntimeLocks()
         super.onDestroy()
     }
 
