@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private lateinit var statusDot: TextView
     private lateinit var address: TextView
     private lateinit var toggle: TextView
+    private lateinit var backgroundButton: TextView
     private var requestedRunning = false
     private val batteryRequestCode = 4201
     private val port = ServerService.PORT
@@ -123,13 +124,13 @@ class MainActivity : Activity() {
         }
         root.addView(copy,LinearLayout.LayoutParams(-1,dp(54)).apply { topMargin=dp(11) })
 
-        val battery=label("⚡  AUTORISER LE FONCTIONNEMENT EN ARRIÈRE-PLAN",12f,white,true).apply {
+        backgroundButton=label("⚡  AUTORISER LE FONCTIONNEMENT EN ARRIÈRE-PLAN",12f,white,true).apply {
             gravity=Gravity.CENTER
             background=rounded(Color.rgb(30,37,59),18f,Color.rgb(61,70,102))
             setPadding(dp(12),dp(15),dp(12),dp(15))
             setOnClickListener { requestBackgroundExemption() }
         }
-        root.addView(battery,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(11) })
+        root.addView(backgroundButton,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(11) })
 
         val settings=label("RÉGLAGES DE L’APPLICATION",11f,purple,true).apply {
             gravity=Gravity.CENTER
@@ -232,13 +233,26 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::status.isInitialized) {
+            requestedRunning = getSharedPreferences("afterglow", MODE_PRIVATE)
+                .getBoolean("server_running", false)
+            refresh()
+        }
+    }
+
     private fun refresh() {
         if(!::status.isInitialized) return
-        status.text=if(requestedRunning) "Serveur en cours de démarrage" else "Serveur arrêté"
-        statusDot.setTextColor(if(requestedRunning) green else Color.rgb(251,191,36))
+        val running = getSharedPreferences("afterglow", MODE_PRIVATE)
+            .getBoolean("server_running", requestedRunning)
+        requestedRunning = running
+        status.text=if(running) "Serveur actif" else "Serveur arrêté"
+        statusDot.setTextColor(if(running) green else Color.rgb(251,191,36))
         address.text=serverUrl()
-        toggle.text=if(requestedRunning) "■   ARRÊTER LE SERVEUR" else "▶   DÉMARRER LE SERVEUR"
-        toggle.background=if(requestedRunning) rounded(Color.rgb(119,42,72),18f) else gradient()
+        toggle.text=if(running) "■   ARRÊTER LE SERVEUR" else "▶   DÉMARRER LE SERVEUR"
+        toggle.background=if(running) rounded(Color.rgb(119,42,72),18f) else gradient()
+        backgroundButton.visibility=if(isIgnoringBatteryOptimizations()) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     private fun serverUrl() = "http://" + localIp() + ":" + port + "/"
