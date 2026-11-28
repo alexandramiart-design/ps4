@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     private lateinit var toggle: TextView
     private lateinit var backgroundButton: TextView
     private var requestedRunning = false
+    private var startAfterBatteryGrant = false
     private val batteryRequestCode = 4201
     private val port = ServerService.PORT
     private val bg = Color.rgb(8,11,24)
@@ -162,6 +163,7 @@ class MainActivity : Activity() {
             }
         } else {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !isIgnoringBatteryOptimizations()) {
+                startAfterBatteryGrant = true
                 requestBackgroundExemption()
                 return
             }
@@ -176,6 +178,7 @@ class MainActivity : Activity() {
     }
 
     private fun requestBackgroundExemption() {
+        // A manual settings visit must not start the server when the user returns.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || isIgnoringBatteryOptimizations()) {
             Toast.makeText(this,"Optimisations batterie déjà désactivées pour Afterglow",Toast.LENGTH_SHORT).show()
             return
@@ -194,9 +197,11 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if (requestCode == batteryRequestCode) {
+            val mayStart = startAfterBatteryGrant
+            startAfterBatteryGrant = false
             if (isIgnoringBatteryOptimizations()) {
                 Toast.makeText(this,"Optimisations batterie ignorées pour Afterglow",Toast.LENGTH_SHORT).show()
-                startLocalServer()
+                if (mayStart) startLocalServer()
             } else {
                 Toast.makeText(this,"Autorise Afterglow sans restriction batterie, puis appuie sur DÉMARRER.",Toast.LENGTH_LONG).show()
             }
