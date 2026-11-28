@@ -1,6 +1,8 @@
 package fr.local.ps4server
 
 import android.app.Activity
+import android.os.Environment
+import android.provider.Settings
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
@@ -22,6 +24,7 @@ class FtpExplorerActivity : Activity() {
     private lateinit var path: EditText
     private lateinit var status: TextView
     private lateinit var listing: LinearLayout
+    private var sortMode = "Nom"
     private val dark = Color.rgb(8, 11, 24)
     private val card = Color.rgb(21, 26, 43)
     private val purple = Color.rgb(167, 139, 250)
@@ -47,15 +50,32 @@ class FtpExplorerActivity : Activity() {
             setTextColor(Color.LTGRAY)
             setPadding(0, 6, 0, 18)
         })
-        host = field("Adresse IP de la PS4", "192.168.1.100")
-        port = field("Port FTP", "2121")
-        user = field("Utilisateur", "anonymous")
-        pass = field("Mot de passe", "")
+        val prefs = getSharedPreferences("ftp_settings", MODE_PRIVATE)
+        host = field("Adresse IP de la PS4", prefs.getString("host", "") ?: "")
+        port = field("Port FTP", prefs.getString("port", "2121") ?: "2121")
+        user = field("Utilisateur", prefs.getString("user", "anonymous") ?: "anonymous")
+        pass = field("Mot de passe", prefs.getString("pass", "") ?: "")
         pass.inputType = 129
         listOf(host, port, user, pass).forEach { root.addView(it) }
         val connect = button("SE CONNECTER")
         root.addView(connect)
         connect.setOnClickListener { connect() }
+
+        val phoneAccess = button("📱  AUTORISER L’ACCÈS AUX FICHIERS")
+        root.addView(phoneAccess)
+        phoneAccess.setOnClickListener { requestStorageAccess() }
+
+        val sort = Spinner(this)
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("Trier : nom", "Trier : dossiers d’abord", "Trier : type"))
+        root.addView(sort)
+        sort.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                sortMode = when(position) { 1 -> "Dossiers"; 2 -> "Type"; else -> "Nom" }
+                if (ftp != null) listDirectory()
+            }
+        }
 
         path = field("Dossier distant", "/")
         root.addView(path)
@@ -110,6 +130,9 @@ class FtpExplorerActivity : Activity() {
         val u = user.text.toString()
         val pw = pass.text.toString()
         if (h.isBlank() || p !in 1..65535) { message("Adresse ou port invalide"); return }
+        getSharedPreferences("ftp_settings", MODE_PRIVATE).edit()
+            .putString("host", h).putString("port", p.toString())
+            .putString("user", u).putString("pass", pw).apply()
         status.text = "Connexion en cours…"
         worker.execute {
             try {
@@ -133,7 +156,13 @@ class FtpExplorerActivity : Activity() {
         status.text = "Lecture du dossier…"
         worker.execute {
             try {
-                val entries = client.list(dir)
+                val entries = client.list(dir).let { items ->
+                    when (sortMode) {
+                        "Dossiers" -> items.sortedWith(compareByDescending<Entry> { it.directory }.thenBy { it.name.lowercase() })
+                        "Type" -> items.sortedBy { it.name.substringAfterLast('.', "").lowercase() }
+                        else -> items.sortedBy { it.name.lowercase() }
+                    }
+                }
                 runOnUiThread {
                     status.text = "${entries.size} élément(s) — $dir"
                     listing.removeAllViews()
@@ -219,6 +248,23 @@ class FtpExplorerActivity : Activity() {
             if (it.moveToFirst() && index >= 0) return it.getString(index)
         }
         return "upload.bin"
+    }
+
+    private fun requestStorageAccess() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (Environment.isExternalStorageManager()) {
+                message("Accès aux fichiers déjà autorisé")
+                return
+            }
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            message("Choisis les fichiers avec le sélecteur Android")
+        }
     }
 
     private fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
