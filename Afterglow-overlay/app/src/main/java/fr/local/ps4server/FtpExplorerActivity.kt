@@ -399,8 +399,10 @@ class FtpExplorerActivity : Activity() {
         }
 
         @Synchronized private fun sendCommand(value:String): Pair<Int,String> {
-            require(!value.contains('\\r') && !value.contains('\\n')) { "Commande FTP invalide" }
-            writer.write(value + "\\r\\n")
+            require(value.none { it.code == 13 || it.code == 10 }) { "Commande FTP invalide" }
+            writer.write(value)
+            writer.write(13)
+            writer.write(10)
             writer.flush()
             val reply=readReply()
             val code=reply.take(3).toIntOrNull() ?: error(reply)
