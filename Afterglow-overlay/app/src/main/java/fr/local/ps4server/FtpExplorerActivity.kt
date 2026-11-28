@@ -271,8 +271,14 @@ class FtpExplorerActivity : Activity() {
   else c.upload(source,destination){done,total->onFile(source.name,done,total)}
  }
  private fun downloadRecursively(source:String,target:File,c:FtpClient,onFile:(String,Long,Long)->Unit={_,_,_->}){
-  val entries=try{c.list(source)}catch(_:Exception){null}
-  if(entries==null){c.download(source,target){done,total->onFile(target.name,done,total)};return}
+  // Only a definitive FTP "not a directory" response selects file download.
+  // Transport errors and failures while reading LIST are propagated.
+  val entries=c.listOrNull(source)
+  if(entries==null){
+   target.parentFile?.let { if(!it.exists()&&!it.mkdirs()) error("Impossible de créer le dossier local") }
+   c.download(source,target){done,total->onFile(target.name,done,total)}
+   return
+  }
   if(!target.exists()&&!target.mkdirs())error("Impossible de créer le dossier local")
   entries.forEach{downloadRecursively(remotePath(source,it.name),File(target,it.name),c,onFile)}
  }
@@ -333,15 +339,6 @@ class FtpExplorerActivity : Activity() {
             if (code !in expected) error(reply)
         }
 
-        private fun dataSocket(): Socket {
-            val response = synchronized(this) { command("PASV", 227); lastReply }
-            val numbers = Regex("(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3})")
-                .find(response)?.groupValues?.drop(1)?.map { it.toInt() } ?: error("Réponse PASV invalide : $response")
-            val ip = numbers.take(4).joinToString(".")
-            val dataPort = numbers[4] * 256 + numbers[5]
-            return Socket().apply { connect(InetSocketAddress(ip, dataPort), 7000); soTimeout = 30000 }
-        }
-
         @Volatile private var lastReply = ""
         @Synchronized private fun pasv(): Socket {
             writer.write("PASV\r\n"); writer.flush()
@@ -377,6 +374,17 @@ class FtpExplorerActivity : Activity() {
 
         @Synchronized fun list(directory: String): List<Entry> {
             command("CWD ${safeArgument(directory)}", 250)
+            return listCurrentDirectory()
+        }
+
+        /**
+         * Returns null only when the path is not a directory.
+         * Network/protocol errors and LIST failures are propagated.
+         */
+        @Synchronized fun listOrNull(directory: String): List<Entry>? {
+            val reply = sendCommand("CWD ${safeArgument(directory)}")
+            if (reply.first == 550 || reply.first == 450) return null
+            expect(reply.second, 250)
             return listCurrentDirectory()
         }
 
@@ -455,7 +463,7 @@ class FtpExplorerActivity : Activity() {
             if(deleReply.first == 250) return
             if(deleReply.first != 550) error(deleReply.second)
             val directoryReply=sendCommand("CWD $safe")
-            if(directoryReply.first != 250) error(deleReply.second)
+            if(directoryReply.first != 250) error(directoryReply.second)
             val children=listCurrentDirectory()
             children.forEach { child -> deleteCurrentEntry(child.name,onProgress) }
             command("CWD ..", 250)
