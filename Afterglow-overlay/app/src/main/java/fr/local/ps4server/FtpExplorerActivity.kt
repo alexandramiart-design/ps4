@@ -139,8 +139,8 @@ class FtpExplorerActivity : Activity() {
    if(c==null){toast("Connexion FTP perdue");return}
    worker.execute{try{
     names.forEach{name->
-     if(sourceLocal){val f=File(sourcePath,name);if(!f.isFile)error("Les dossiers ne sont pas encore transférables");c.upload(f,remotePath(path.text.toString(),name))}
-     else {val target=File(phoneDir,name);c.download(remotePath(sourcePath,name),target)}
+     if(sourceLocal){val source=File(sourcePath,name);uploadRecursively(source,remotePath(path.text.toString(),name),c)}
+     else {val target=File(phoneDir,name);downloadRecursively(remotePath(sourcePath,name),target,c)}
      if(move){if(sourceLocal)File(sourcePath,name).delete() else c.delete(remotePath(sourcePath,name))}
     }
     runOnUiThread{copied= emptyList();cutOperation=false;refreshActions();toast(if(move)"Déplacement terminé"else"Copie terminée");if(phoneMode)listPhone()else listRemote()}
