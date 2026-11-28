@@ -46,6 +46,7 @@ class FtpExplorerActivity : Activity() {
  private var copiedPath="/"
  private var cutOperation=false
  private var listingRequest=0
+ private var operationInProgress=false
  private val bg=Color.rgb(5,8,22)
  private val panel=Color.rgb(17,22,43)
  private val white=Color.rgb(246,247,255)
@@ -91,7 +92,7 @@ class FtpExplorerActivity : Activity() {
   browser.addView(tabs,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   progressPanel=LinearLayout(this).apply{orientation=1;setPadding(dp(13),dp(9),dp(13),dp(9));background=box(panel,14,Color.rgb(100,70,170));visibility=View.GONE}
   progressLabel=txt("Opération en cours…",13f,white)
-  progressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{isIndeterminate=true;progressTintList=android.content.res.ColorStateList.valueOf(Color.rgb(178,75,255));indeterminateTintList=android.content.res.ColorStateList.valueOf(Color.rgb(178,75,255))}
+  progressBar=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{isIndeterminate=false;max=100;progress=0;progressTintList=android.content.res.ColorStateList.valueOf(Color.rgb(178,75,255));progressBackgroundTintList=android.content.res.ColorStateList.valueOf(Color.rgb(55,43,85))}
   progressPanel.addView(progressLabel)
   progressPanel.addView(progressBar,LinearLayout.LayoutParams(-1,dp(7)).apply{topMargin=dp(8)})
   browser.addView(progressPanel,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
@@ -200,8 +201,8 @@ class FtpExplorerActivity : Activity() {
   if(!::actions.isInitialized)return
   actions.removeAllViews()
   val options=mutableListOf<Pair<String,String>>()
-  if(selected.isNotEmpty()) options.addAll(listOf("Copier" to "⧉","Couper" to "✂","Supprimer" to "🗑"))
-  if(copied.isNotEmpty()) options.add("Coller" to "📋")
+  if(!operationInProgress && selected.isNotEmpty()) options.addAll(listOf("Copier" to "⧉","Couper" to "✂","Supprimer" to "🗑"))
+  if(!operationInProgress && copied.isNotEmpty()) options.add("Coller" to "📋")
   actions.visibility=if(options.isEmpty())View.GONE else View.VISIBLE
   options.forEach{(action,icon)->
    val item=LinearLayout(this).apply{
@@ -217,16 +218,20 @@ class FtpExplorerActivity : Activity() {
    actions.addView(item,LinearLayout.LayoutParams(0,-1,1f))
   }
  }
- private fun showProgress(message:String){
+ private fun showProgress(message:String,done:Long?=null,total:Long?=null){
   runOnUiThread{
    if(!::progressPanel.isInitialized)return@runOnUiThread
    progressPanel.visibility=View.VISIBLE
-   progressLabel.text=message
-   progressBar.isIndeterminate=true
+   progressLabel.text=if(done!=null && total!=null && total>0) "$message — ${(done*100/total).coerceIn(0,100)}%" else message
+   progressBar.isIndeterminate=false
+   progressBar.progress=if(done!=null && total!=null && total>0) (done*100/total).toInt().coerceIn(0,100) else 0
   }
  }
  private fun hideProgress(){
-  runOnUiThread{if(::progressPanel.isInitialized)progressPanel.visibility=View.GONE}
+  runOnUiThread{if(::progressPanel.isInitialized){progressPanel.visibility=View.GONE;progressBar.progress=0}}
+ }
+ private fun finishOperation(){
+  runOnUiThread{operationInProgress=false;hideProgress();refreshActions()}
  }
  private fun act(a:String){when(a){
   "Copier","Couper"->{
@@ -241,31 +246,33 @@ class FtpExplorerActivity : Activity() {
    val names=copied.toList();val sourceLocal=copiedPhone;val sourcePath=copiedPath
    val move=cutOperation;val c=ftp
    if(c==null){toast("Connexion FTP perdue");return}
+   operationInProgress=true
+   runOnUiThread{refreshActions()}
    worker.execute{try{
     names.forEachIndexed{index,name->
-     showProgress("${if(move)"Déplacement"else"Copie"} : ${index+1}/${names.size} — $name")
-     if(sourceLocal){val source=File(sourcePath,name);uploadRecursively(source,remotePath(remoteDir,name),c){file->showProgress("Envoi : $file")}}
-     else {val target=File(phoneDir,name);downloadRecursively(remotePath(sourcePath,name),target,c){file->showProgress("Téléchargement : $file")}}
+     showProgress("${if(move)"Déplacement"else"Copie"} : ${index+1}/${names.size} — $name",0,100)
+     if(sourceLocal){val source=File(sourcePath,name);uploadRecursively(source,remotePath(remoteDir,name),c){file,done,total->showProgress("Envoi : $file",done,total)}}
+     else {val target=File(phoneDir,name);downloadRecursively(remotePath(sourcePath,name),target,c){file,done,total->showProgress("Téléchargement : $file",done,total)}}
      if(move){
-      showProgress("Suppression de la source : $name")
+      showProgress("Suppression de la source : $name",((index+1)*100L)/names.size,100)
       if(sourceLocal){if(!File(sourcePath,name).deleteRecursively()) error("Impossible de supprimer la source locale après le transfert")}
-      else c.delete(remotePath(sourcePath,name)){entry->showProgress("Suppression : $entry")}
+      else c.delete(remotePath(sourcePath,name)){entry->showProgress("Suppression : $entry",((index+1)*100L)/names.size,100)}
      }
     }
-    runOnUiThread{hideProgress();copied= emptyList();cutOperation=false;refreshActions();toast(if(move)"Déplacement terminé"else"Copie terminée");if(phoneMode)listPhone()else listRemote()}
-   }catch(e:Exception){runOnUiThread{hideProgress();toast("Opération interrompue : "+(e.message?:"erreur FTP"))}}}
+    runOnUiThread{operationInProgress=false;hideProgress();copied= emptyList();cutOperation=false;refreshActions();toast(if(move)"Déplacement terminé"else"Copie terminée");if(phoneMode)listPhone()else listRemote()}
+   }catch(e:Exception){runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast("Opération interrompue : "+(e.message?:"erreur FTP"))}}}
   }
-  "Supprimer"->{val names=selected.toList();selected.clear();refreshActions();if(phoneMode){showProgress("Suppression des éléments…");worker.execute{val failed=mutableListOf<String>();names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name");if(!File(phoneDir,name).deleteRecursively())failed.add(name)};runOnUiThread{hideProgress();toast(if(failed.isEmpty())"Suppression terminée" else "Suppression impossible : "+failed.joinToString());listPhone()}}}else{val c=ftp?:return;worker.execute{try{names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name");c.delete(remotePath(remoteDir,name)){entry->showProgress("Suppression : $entry")}};runOnUiThread{hideProgress();toast("Suppression terminée");listRemote()}}catch(e:Exception){runOnUiThread{hideProgress();toast("Suppression impossible : "+e.message);listRemote()}}}}}
+  "Supprimer"->{val names=selected.toList();selected.clear();operationInProgress=true;refreshActions();if(phoneMode){worker.execute{val failed=mutableListOf<String>();names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name",((index)*100L)/names.size,100);if(!File(phoneDir,name).deleteRecursively())failed.add(name)};runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast(if(failed.isEmpty())"Suppression terminée" else "Suppression impossible : "+failed.joinToString());listPhone()}}}else{val c=ftp?:run{operationInProgress=false;refreshActions();return};worker.execute{try{names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name",((index)*100L)/names.size,100);c.delete(remotePath(remoteDir,name)){entry->showProgress("Suppression : $entry",((index+1)*100L)/names.size,100)}};runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast("Suppression terminée");listRemote()}}catch(e:Exception){runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast("Suppression impossible : "+e.message);listRemote()}}}}}
  } }
  private fun remotePath(parent:String,name:String):String{val base=parent.trim().trimEnd('/');return (if(base.isEmpty())"" else base)+"/"+name}
  private fun ensureRemoteDirectory(destination:String,c:FtpClient){try{c.makeDirectory(destination)}catch(e:Exception){try{c.list(destination)}catch(_:Exception){throw e}}}
- private fun uploadRecursively(source:File,destination:String,c:FtpClient,onFile:(String)->Unit={}){
+ private fun uploadRecursively(source:File,destination:String,c:FtpClient,onFile:(String,Long,Long)->Unit={_,_,_->}){
   if(source.isDirectory){ensureRemoteDirectory(destination,c);source.listFiles()?.forEach{uploadRecursively(it,remotePath(destination,it.name),c,onFile)}?:error("Dossier local illisible")}
-  else {onFile(source.name);c.upload(source,destination)}
+  else c.upload(source,destination){done,total->onFile(source.name,done,total)}
  }
- private fun downloadRecursively(source:String,target:File,c:FtpClient,onFile:(String)->Unit={}){
+ private fun downloadRecursively(source:String,target:File,c:FtpClient,onFile:(String,Long,Long)->Unit={_,_,_->}){
   val entries=try{c.list(source)}catch(_:Exception){null}
-  if(entries==null){onFile(target.name);c.download(source,target);return}
+  if(entries==null){c.download(source,target){done,total->onFile(target.name,done,total)};return}
   if(!target.exists()&&!target.mkdirs())error("Impossible de créer le dossier local")
   entries.forEach{downloadRecursively(remotePath(source,it.name),File(target,it.name),c,onFile)}
  }
@@ -373,18 +380,50 @@ class FtpExplorerActivity : Activity() {
             return listCurrentDirectory()
         }
 
-        @Synchronized fun download(remote: String, target: File) {
-            val data = pasv()
-            command("RETR $remote", 125, 150)
-            data.getInputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+        @Synchronized fun download(remote: String, target: File, onProgress:(Long,Long)->Unit={_,_->}) {
+            val total=try {
+                val reply=sendCommand("SIZE ${safeArgument(remote)}")
+                if(reply.first==213) reply.second.substringAfter(' ').trim().toLongOrNull()?:-1L else -1L
+            } catch(_:Exception){-1L}
+            val data=pasv()
+            command("RETR ${safeArgument(remote)}", 125, 150)
+            var transferred=0L
+            data.getInputStream().use { input ->
+                target.outputStream().use { output ->
+                    val buffer=ByteArray(64*1024)
+                    while(true){
+                        val count=input.read(buffer)
+                        if(count<0)break
+                        output.write(buffer,0,count)
+                        transferred+=count
+                        onProgress(transferred,total)
+                    }
+                }
+            }
             expect(readReply(), 226, 250)
+            onProgress(transferred,if(total>0)total else transferred)
         }
 
-        @Synchronized fun upload(source: File, remote: String) {
-            val data = pasv()
-            command("STOR $remote", 125, 150)
-            source.inputStream().use { input -> data.getOutputStream().use { output -> input.copyTo(output) } }
+        @Synchronized fun upload(source: File, remote: String, onProgress:(Long,Long)->Unit={_,_->}) {
+            val total=source.length()
+            val data=pasv()
+            command("STOR ${safeArgument(remote)}", 125, 150)
+            var transferred=0L
+            source.inputStream().use { input ->
+                data.getOutputStream().use { output ->
+                    val buffer=ByteArray(64*1024)
+                    while(true){
+                        val count=input.read(buffer)
+                        if(count<0)break
+                        output.write(buffer,0,count)
+                        transferred+=count
+                        onProgress(transferred,total)
+                    }
+                    output.flush()
+                }
+            }
             expect(readReply(), 226, 250)
+            onProgress(transferred,total)
         }
 
         private fun safeArgument(value:String):String {
