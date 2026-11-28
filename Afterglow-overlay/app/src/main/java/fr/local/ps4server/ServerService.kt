@@ -14,6 +14,7 @@ import java.net.URLConnection
 class ServerService : Service() {
     companion object {
         const val PORT = 8000
+        const val ACTION_START = "fr.local.ps4server.START"
         const val ACTION_REFRESH = "fr.local.ps4server.REFRESH"
         const val ACTION_STOP = "fr.local.ps4server.STOP"
     }
