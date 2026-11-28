@@ -34,7 +34,8 @@ class FtpExplorerActivity : Activity() {
  private lateinit var ps4:TextView
  private lateinit var phone:TextView
  private var phoneMode=false
- private var phoneDir=Environment.getExternalStorageDirectory()
+ private val phoneRoot=Environment.getExternalStorageDirectory()
+ private var phoneDir=phoneRoot
  private var remoteDir="/"
  private val selected=linkedSetOf<String>()
  private var copied=listOf<String>()
@@ -93,7 +94,7 @@ class FtpExplorerActivity : Activity() {
   root.addView(browser,LinearLayout.LayoutParams(-1,0,1f))
   setContentView(root);refreshPermission()
  }
- private fun disconnect(){listingRequest++;try{ftp?.close()}catch(_:Exception){};ftp=null;login.visibility=View.VISIBLE;browser.visibility=View.GONE;phoneMode=false;remoteDir="/";phoneDir=Environment.getExternalStorageDirectory();selected.clear();copied=emptyList();cutOperation=false;refreshActions()}
+ private fun disconnect(){listingRequest++;try{ftp?.close()}catch(_:Exception){};ftp=null;login.visibility=View.VISIBLE;browser.visibility=View.GONE;phoneMode=false;remoteDir="/";phoneDir=phoneRoot;selected.clear();copied=emptyList();cutOperation=false;refreshActions()}
  private fun connect(){
   val h=host.text.toString().trim();val n=port.text.toString().toIntOrNull()?:2121
   if(h.isBlank()||n !in 1..65535){toast("Adresse IP ou port invalide");return}
@@ -150,7 +151,7 @@ class FtpExplorerActivity : Activity() {
  private fun listPhone(){
   listingRequest++
   listing.removeAllViews()
-  if(phoneDir.parentFile!=null)row("..",true,true)
+  if(phoneDir.canonicalFile!=phoneRoot.canonicalFile)row("..",true,true)
   val files=phoneDir.listFiles()?.sortedWith(compareBy<File>{!it.isDirectory}.thenBy{it.name.lowercase()})
   if(files==null){
    listing.addView(txt("Impossible de lire ce dossier du téléphone",15f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
@@ -166,7 +167,7 @@ class FtpExplorerActivity : Activity() {
   info.addView(txt(name,19f).apply{typeface=Typeface.DEFAULT_BOLD;maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.MIDDLE})
   info.addView(txt(if(dir)"Dossier"else if(local)android.text.format.Formatter.formatFileSize(this@FtpExplorerActivity,size)else"Fichier",14f,muted))
   line.addView(info,LinearLayout.LayoutParams(0,-2,1f));listing.addView(line)
-  line.setOnClickListener{if(selected.isNotEmpty())toggle(name,line)else if(dir){if(local){phoneDir=File(phoneDir,name);listPhone()}else{val cur=remoteDir.trimEnd('/');remoteDir=if(name=="..")cur.substringBeforeLast('/',"").ifBlank{"/"}else if(cur.isBlank())"/"+name else cur+"/"+name;listRemote()}}else if(local)toggle(name,line)else download(name)}
+  line.setOnClickListener{if(selected.isNotEmpty())toggle(name,line)else if(dir){if(local){phoneDir=if(name=="..")phoneDir.parentFile?:phoneDir else File(phoneDir,name).canonicalFile;listPhone()}else{val cur=remoteDir.trimEnd('/');remoteDir=if(name=="..")cur.substringBeforeLast('/',"").ifBlank{"/"}else if(cur.isBlank())"/"+name else cur+"/"+name;listRemote()}}else if(local)toggle(name,line)else download(name)}
   line.setOnLongClickListener{toggle(name,line);true}
  }
  private fun toggle(n:String,v:LinearLayout){if(!selected.add(n))selected.remove(n);v.background=if(n in selected)box(Color.rgb(65,35,115),12)else null;refreshActions()}
