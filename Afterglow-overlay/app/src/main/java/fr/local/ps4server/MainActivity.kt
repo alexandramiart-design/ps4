@@ -283,9 +283,9 @@ class MainActivity : Activity() {
                 .flatMap { it.inetAddresses.toList() }
             addresses.firstOrNull {
                 it is Inet4Address && !it.isLoopbackAddress && it.isSiteLocalAddress
-            }?.hostAddress ?: "IP indisponible"
+            }?.hostAddress ?: "192.168.1.103"
         } catch (_: Exception) {
-            "IP indisponible"
+            "192.168.1.103"
         }
     }
 }
