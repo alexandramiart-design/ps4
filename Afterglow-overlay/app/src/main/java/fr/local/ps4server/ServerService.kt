@@ -34,6 +34,7 @@ class ServerService : Service() {
             // Close the listening socket immediately before stopping the service.
             server?.stop()
             server = null
+            getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()
             releaseRuntimeLocks()
             if (Build.VERSION.SDK_INT >= 24) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -65,9 +66,11 @@ class ServerService : Service() {
             // leave an older cached payload or exploit page in filesDir.
             installAssets(overwrite = true)
             if (server == null) startHttpServer()
+            getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", true).apply()
         } catch (e: Exception) {
             server?.stop()
             server = null
+            getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()
             releaseRuntimeLocks()
             if (Build.VERSION.SDK_INT >= 24) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -167,6 +170,7 @@ class ServerService : Service() {
     override fun onDestroy() {
         server?.stop()
         server = null
+        getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()
         releaseRuntimeLocks()
         super.onDestroy()
     }
