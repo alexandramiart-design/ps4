@@ -254,6 +254,29 @@ class FtpExplorerActivity : Activity() {
             expect(readReply(), 226, 250)
         }
 
+        private fun safeArgument(value:String):String {
+            require(!value.contains('\r') && !value.contains('\n')) { "Argument FTP invalide" }
+            return value
+        }
+
+        @Synchronized fun makeDirectory(remote:String) {
+            command("MKD ${safeArgument(remote)}", 257, 250)
+        }
+
+        @Synchronized fun delete(remote:String) {
+            val target=safeArgument(remote)
+            val children=try { list(target) } catch (_:Exception) { null }
+            if(children==null) {
+                command("DELE $target", 250)
+                return
+            }
+            children.forEach { entry ->
+                val child=target.trimEnd('/')+"/"+entry.name
+                delete(child)
+            }
+            command("RMD $target", 250)
+        }
+
         @Synchronized fun close() {
             try { command("QUIT", 221) } catch (_: Exception) {}
             try { control.close() } catch (_: Exception) {}
