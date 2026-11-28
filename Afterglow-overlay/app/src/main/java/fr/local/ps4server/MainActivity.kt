@@ -188,6 +188,7 @@ class MainActivity : Activity() {
                 .setData(Uri.parse("package:$packageName"))
             startActivityForResult(intent,batteryRequestCode)
         } catch (_: Exception) {
+            startAfterBatteryGrant = false
             openAppSettings()
             Toast.makeText(this,"Dans Batterie, autorise Afterglow à fonctionner sans restriction",Toast.LENGTH_LONG).show()
         }
