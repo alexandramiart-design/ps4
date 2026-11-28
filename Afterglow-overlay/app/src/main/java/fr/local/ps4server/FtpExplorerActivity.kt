@@ -311,8 +311,7 @@ class FtpExplorerActivity : Activity() {
             }
         }
 
-        @Synchronized fun list(directory: String): List<Entry> {
-            command("CWD $directory", 250)
+        private fun listCurrentDirectory(): List<Entry> {
             val data = pasv()
             command("LIST", 125, 150)
             val lines = data.getInputStream().bufferedReader().readLines()
@@ -326,6 +325,11 @@ class FtpExplorerActivity : Activity() {
                     else Entry(name, parts[0].startsWith("d"))
                 }
             }
+        }
+
+        @Synchronized fun list(directory: String): List<Entry> {
+            command("CWD ${safeArgument(directory)}", 250)
+            return listCurrentDirectory()
         }
 
         @Synchronized fun download(remote: String, target: File) {
@@ -351,18 +355,40 @@ class FtpExplorerActivity : Activity() {
             command("MKD ${safeArgument(remote)}", 257, 250)
         }
 
+        // Delete relative to the containing directory for console FTP compatibility.
         @Synchronized fun delete(remote:String) {
-            val target=safeArgument(remote)
-            val children=try { list(target) } catch (_:Exception) { null }
-            if(children==null) {
-                command("DELE $target", 250)
-                return
-            }
-            children.forEach { entry ->
-                val child=target.trimEnd('/')+"/"+entry.name
-                delete(child)
-            }
-            command("RMD $target", 250)
+            val target=safeArgument(remote).trim()
+            require(target.isNotBlank() && target != "/" && target != ".") { "Suppression de la racine interdite" }
+            val normalized=target.trimEnd('/')
+            val name=normalized.substringAfterLast('/')
+            val parent=normalized.substringBeforeLast('/', "").ifBlank { "/" }
+            require(name.isNotBlank() && name != "." && name != "..") { "Nom de fichier invalide" }
+            command("CWD ${safeArgument(parent)}", 250)
+            deleteCurrentEntry(name)
+            command("CWD ${safeArgument(parent)}", 250)
+        }
+
+        private fun deleteCurrentEntry(name:String) {
+            val safe=safeArgument(name)
+            val deleReply=sendCommand("DELE $safe")
+            if(deleReply.first == 250) return
+            if(deleReply.first != 550) error(deleReply.second)
+
+            val directoryReply=sendCommand("CWD $safe")
+            if(directoryReply.first != 250) error(deleReply.second)
+            val children=listCurrentDirectory()
+            children.forEach { child -> deleteCurrentEntry(child.name) }
+            command("CWD ..", 250)
+            command("RMD $safe", 250)
+        }
+
+        @Synchronized private fun sendCommand(value:String): Pair<Int,String> {
+            require(!value.contains('\\r') && !value.contains('\\n')) { "Commande FTP invalide" }
+            writer.write(value + "\\r\\n")
+            writer.flush()
+            val reply=readReply()
+            val code=reply.take(3).toIntOrNull() ?: error(reply)
+            return code to reply
         }
 
         @Synchronized fun close() {
