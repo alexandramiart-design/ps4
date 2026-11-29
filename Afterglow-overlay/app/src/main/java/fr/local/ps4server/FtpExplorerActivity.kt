@@ -19,7 +19,9 @@ import java.util.concurrent.Executors
 
 class FtpExplorerActivity : Activity() {
  private val worker=Executors.newSingleThreadExecutor()
- private var ftp:FtpClient?=null
+ @Volatile private var ftp:FtpClient?=null
+ @Volatile private var connectionRequest=0
+ @Volatile private var activityDestroyed=false
  private lateinit var host:EditText
  private lateinit var port:EditText
  private lateinit var user:EditText
@@ -104,14 +106,47 @@ class FtpExplorerActivity : Activity() {
   root.addView(browser,LinearLayout.LayoutParams(-1,0,1f))
   setContentView(root);refreshPermission()
  }
- private fun disconnect(){listingRequest++;try{ftp?.close()}catch(_:Exception){};ftp=null;login.visibility=View.VISIBLE;browser.visibility=View.GONE;phoneMode=false;remoteDir="/";phoneDir=phoneRoot;selected.clear();copied=emptyList();cutOperation=false;refreshActions()}
+ private fun disconnect(){
+  connectionRequest++
+  listingRequest++
+  val previous=ftp
+  ftp=null
+  if(previous!=null) worker.execute { try { previous.close() } catch(_:Exception){} }
+  login.visibility=View.VISIBLE
+  browser.visibility=View.GONE
+  phoneMode=false
+  remoteDir="/"
+  phoneDir=phoneRoot
+  selected.clear()
+  copied=emptyList()
+  cutOperation=false
+  refreshActions()
+ }
  private fun connect(){
   val h=host.text.toString().trim();val n=port.text.toString().toIntOrNull()?:2121
   if(h.isBlank()||n !in 1..65535){toast("Adresse IP ou port invalide");return}
   val u=user.text.toString();val pw=pass.text.toString()
   getSharedPreferences("ftp_settings",MODE_PRIVATE).edit().putString("host",h).putString("port",n.toString()).putString("user",u).putString("pass",pw).apply()
   toast("Connexion FTP en cours…")
-  worker.execute{try{ftp?.close();ftp=FtpClient(h,n,u,pw);runOnUiThread{login.visibility=View.GONE;browser.visibility=View.VISIBLE;switch(false)}}catch(e:Exception){ftp=null;runOnUiThread{toast("Connexion impossible : "+(e.message?:"erreur FTP"))}}}
+  val request=++connectionRequest
+  worker.execute{
+   var candidate:FtpClient?=null
+   try{
+    candidate=FtpClient(h,n,u,pw)
+    if(request!=connectionRequest || activityDestroyed){candidate.close();return@execute}
+    ftp=candidate
+    postUi{
+     if(request!=connectionRequest)return@postUi
+     login.visibility=View.GONE
+     browser.visibility=View.VISIBLE
+     switch(false)
+    }
+   }catch(e:Exception){
+    try{candidate?.close()}catch(_:Exception){}
+    if(request==connectionRequest)ftp=null
+    postUi{if(request==connectionRequest)toast("Connexion impossible : "+(e.message?:"erreur FTP"))}
+   }
+  }
  }
  private fun switch(local:Boolean){
   phoneMode=local
@@ -138,8 +173,8 @@ class FtpExplorerActivity : Activity() {
   worker.execute{
    try{
     val all=client.list(dir).sortedWith(compareByDescending<Entry>{it.directory}.thenBy{it.name.lowercase()})
-    runOnUiThread{
-     if(request!=listingRequest||phoneMode)return@runOnUiThread
+    postUi{
+     if(request!=listingRequest||phoneMode)return@postUi
      status.text="● Connecté : "+host.text+":"+port.text
      listing.removeAllViews()
      if(dir.trimEnd('/').isNotEmpty()) row("..",true,false)
@@ -148,8 +183,8 @@ class FtpExplorerActivity : Activity() {
      refreshActions()
     }
    }catch(e:Exception){
-    runOnUiThread{
-     if(request!=listingRequest||phoneMode)return@runOnUiThread
+    postUi{
+     if(request!=listingRequest||phoneMode)return@postUi
      status.text="Erreur FTP : "+(e.message?:"connexion interrompue")
      listing.removeAllViews()
      listing.addView(txt("Impossible de charger les fichiers PS4. Vérifie la connexion FTP.\n"+(e.message?:""),14f,muted).apply{setPadding(dp(16),dp(20),dp(16),dp(20))})
@@ -219,8 +254,8 @@ class FtpExplorerActivity : Activity() {
   }
  }
  private fun showProgress(message:String,done:Long?=null,total:Long?=null){
-  runOnUiThread{
-   if(!::progressPanel.isInitialized)return@runOnUiThread
+  postUi{
+   if(!::progressPanel.isInitialized)return@postUi
    progressPanel.visibility=View.VISIBLE
    progressLabel.text=if(done!=null && total!=null && total>0) "$message — ${(done*100/total).coerceIn(0,100)}%" else message
    progressBar.isIndeterminate=false
@@ -228,10 +263,10 @@ class FtpExplorerActivity : Activity() {
   }
  }
  private fun hideProgress(){
-  runOnUiThread{if(::progressPanel.isInitialized){progressPanel.visibility=View.GONE;progressBar.progress=0}}
+  postUi{if(::progressPanel.isInitialized){progressPanel.visibility=View.GONE;progressBar.progress=0}}
  }
  private fun finishOperation(){
-  runOnUiThread{operationInProgress=false;hideProgress();refreshActions()}
+  postUi{operationInProgress=false;hideProgress();refreshActions()}
  }
  private fun act(a:String){when(a){
   "Copier","Couper"->{
@@ -247,7 +282,7 @@ class FtpExplorerActivity : Activity() {
    val move=cutOperation;val c=ftp
    if(c==null){toast("Connexion FTP perdue");return}
    operationInProgress=true
-   runOnUiThread{refreshActions()}
+   postUi{refreshActions()}
    worker.execute{try{
     names.forEachIndexed{index,name->
      showProgress("${if(move)"Déplacement"else"Copie"} : ${index+1}/${names.size} — $name",0,100)
@@ -259,10 +294,10 @@ class FtpExplorerActivity : Activity() {
       else c.delete(remotePath(sourcePath,name)){entry->showProgress("Suppression : $entry",((index+1)*100L)/names.size,100)}
      }
     }
-    runOnUiThread{operationInProgress=false;hideProgress();copied= emptyList();cutOperation=false;refreshActions();toast(if(move)"Déplacement terminé"else"Copie terminée");if(phoneMode)listPhone()else listRemote()}
-   }catch(e:Exception){runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast("Opération interrompue : "+(e.message?:"erreur FTP"))}}}
+    postUi{operationInProgress=false;hideProgress();copied= emptyList();cutOperation=false;refreshActions();toast(if(move)"Déplacement terminé"else"Copie terminée");if(phoneMode)listPhone()else listRemote()}
+   }catch(e:Exception){postUi{operationInProgress=false;hideProgress();refreshActions();toast("Opération interrompue : "+(e.message?:"erreur FTP"))}}}
   }
-  "Supprimer"->{val names=selected.toList();selected.clear();operationInProgress=true;refreshActions();if(phoneMode){worker.execute{val failed=mutableListOf<String>();names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name",((index)*100L)/names.size,100);if(!File(phoneDir,name).deleteRecursively())failed.add(name)};runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast(if(failed.isEmpty())"Suppression terminée" else "Suppression impossible : "+failed.joinToString());listPhone()}}}else{val c=ftp?:run{operationInProgress=false;refreshActions();return};worker.execute{try{names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name",((index)*100L)/names.size,100);c.delete(remotePath(remoteDir,name)){entry->showProgress("Suppression : $entry",((index+1)*100L)/names.size,100)}};runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast("Suppression terminée");listRemote()}}catch(e:Exception){runOnUiThread{operationInProgress=false;hideProgress();refreshActions();toast("Suppression impossible : "+e.message);listRemote()}}}}}
+  "Supprimer"->{val names=selected.toList();selected.clear();operationInProgress=true;refreshActions();if(phoneMode){worker.execute{val failed=mutableListOf<String>();names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name",((index)*100L)/names.size,100);if(!File(phoneDir,name).deleteRecursively())failed.add(name)};postUi{operationInProgress=false;hideProgress();refreshActions();toast(if(failed.isEmpty())"Suppression terminée" else "Suppression impossible : "+failed.joinToString());listPhone()}}}else{val c=ftp?:run{operationInProgress=false;refreshActions();return};worker.execute{try{names.forEachIndexed{index,name->showProgress("Suppression : ${index+1}/${names.size} — $name",((index)*100L)/names.size,100);c.delete(remotePath(remoteDir,name)){entry->showProgress("Suppression : $entry",((index+1)*100L)/names.size,100)}};postUi{operationInProgress=false;hideProgress();refreshActions();toast("Suppression terminée");listRemote()}}catch(e:Exception){postUi{operationInProgress=false;hideProgress();refreshActions();toast("Suppression impossible : "+e.message);listRemote()}}}}}
  } }
  private fun remotePath(parent:String,name:String):String{val base=parent.trim().trimEnd('/');return (if(base.isEmpty())"" else base)+"/"+name}
  private fun ensureRemoteDirectory(destination:String,c:FtpClient){try{c.makeDirectory(destination)}catch(e:Exception){try{c.list(destination)}catch(_:Exception){throw e}}}
@@ -271,22 +306,43 @@ class FtpExplorerActivity : Activity() {
   else c.upload(source,destination){done,total->onFile(source.name,done,total)}
  }
  private fun downloadRecursively(source:String,target:File,c:FtpClient,onFile:(String,Long,Long)->Unit={_,_,_->}){
-  val entries=try{c.list(source)}catch(_:Exception){null}
-  if(entries==null){c.download(source,target){done,total->onFile(target.name,done,total)};return}
+  // Only a definitive FTP "not a directory" response selects file download.
+  // Transport errors and failures while reading LIST are propagated.
+  val entries=c.listOrNull(source)
+  if(entries==null){
+   target.parentFile?.let { if(!it.exists()&&!it.mkdirs()) error("Impossible de créer le dossier local") }
+   c.download(source,target){done,total->onFile(target.name,done,total)}
+   return
+  }
   if(!target.exists()&&!target.mkdirs())error("Impossible de créer le dossier local")
   entries.forEach{downloadRecursively(remotePath(source,it.name),File(target,it.name),c,onFile)}
  }
- private fun upload(f:File){val c=ftp?:return;val dest=remotePath(remoteDir,f.name);worker.execute{try{uploadRecursively(f,dest,c);runOnUiThread{toast("Envoyé : "+f.name);listRemote()}}catch(e:Exception){runOnUiThread{toast("Envoi impossible : "+e.message)}}}}
- private fun downloadToPhone(n:String){val c=ftp?:return;val remote=remotePath(copiedPath,n);worker.execute{try{downloadRecursively(remote,File(phoneDir,n),c);runOnUiThread{toast("Copié sur le téléphone");listPhone()}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
- private fun download(n:String){val c=ftp?:return;val remote=remotePath(remoteDir,n);val f=File(getExternalFilesDir("Downloads")?:filesDir,n);worker.execute{try{f.parentFile?.mkdirs();downloadRecursively(remote,f,c);runOnUiThread{toast("Téléchargé dans Afterglow/Downloads")}}catch(e:Exception){runOnUiThread{toast("Téléchargement impossible : "+e.message)}}}}
+ private fun upload(f:File){val c=ftp?:return;val dest=remotePath(remoteDir,f.name);worker.execute{try{uploadRecursively(f,dest,c);postUi{toast("Envoyé : "+f.name);listRemote()}}catch(e:Exception){postUi{toast("Envoi impossible : "+e.message)}}}}
+ private fun downloadToPhone(n:String){val c=ftp?:return;val remote=remotePath(copiedPath,n);worker.execute{try{downloadRecursively(remote,File(phoneDir,n),c);postUi{toast("Copié sur le téléphone");listPhone()}}catch(e:Exception){postUi{toast("Téléchargement impossible : "+e.message)}}}}
+ private fun download(n:String){val c=ftp?:return;val remote=remotePath(remoteDir,n);val f=File(getExternalFilesDir("Downloads")?:filesDir,n);worker.execute{try{f.parentFile?.mkdirs();downloadRecursively(remote,f,c);postUi{toast("Téléchargé dans Afterglow/Downloads")}}catch(e:Exception){postUi{toast("Téléchargement impossible : "+e.message)}}}}
  private fun requestPermission(){if(android.os.Build.VERSION.SDK_INT>=30){try{startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,Uri.parse("package:"+packageName)))}catch(_:Exception){startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))}}else toast("Utilise le sélecteur Android")}
  private fun refreshPermission(){if(!::permission.isInitialized)return;permission.visibility=if(android.os.Build.VERSION.SDK_INT>=30&&Environment.isExternalStorageManager())View.GONE else View.VISIBLE}
  override fun onResume(){
   super.onResume();refreshPermission()
   if(phoneMode && android.os.Build.VERSION.SDK_INT>=30 && Environment.isExternalStorageManager()) listPhone()
  }
+ private fun postUi(action:()->Unit){
+  if(activityDestroyed)return
+  runOnUiThread{if(!activityDestroyed)action()}
+ }
  private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
- override fun onDestroy(){try{ftp?.close()}catch(_:Exception){};worker.shutdown();super.onDestroy()}
+ override fun onDestroy(){
+  activityDestroyed=true
+  connectionRequest++
+  listingRequest++
+  val client=ftp
+  ftp=null
+  if(client!=null){
+   try{worker.execute{try{client.close()}catch(_:Exception){}}}catch(_:Exception){}
+  }
+  worker.shutdown()
+  super.onDestroy()
+ }
     data class Entry(val name: String, val directory: Boolean)
 
     private class FtpClient(host: String, port: Int, username: String, password: String) {
@@ -333,15 +389,6 @@ class FtpExplorerActivity : Activity() {
             if (code !in expected) error(reply)
         }
 
-        private fun dataSocket(): Socket {
-            val response = synchronized(this) { command("PASV", 227); lastReply }
-            val numbers = Regex("(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3}),\\s*(\\d{1,3})")
-                .find(response)?.groupValues?.drop(1)?.map { it.toInt() } ?: error("Réponse PASV invalide : $response")
-            val ip = numbers.take(4).joinToString(".")
-            val dataPort = numbers[4] * 256 + numbers[5]
-            return Socket().apply { connect(InetSocketAddress(ip, dataPort), 7000); soTimeout = 30000 }
-        }
-
         @Volatile private var lastReply = ""
         @Synchronized private fun pasv(): Socket {
             writer.write("PASV\r\n"); writer.flush()
@@ -360,10 +407,10 @@ class FtpExplorerActivity : Activity() {
         }
 
         private fun listCurrentDirectory(): List<Entry> {
-            val data = pasv()
-            command("LIST", 125, 150)
-            val lines = data.getInputStream().bufferedReader().readLines()
-            data.close()
+            val lines = pasv().use { data ->
+                command("LIST", 125, 150)
+                data.getInputStream().bufferedReader().use { it.readLines() }
+            }
             expect(readReply(), 226, 250)
             return lines.mapNotNull { line ->
                 val parts = line.trim().split(Regex("\\s+"), limit = 9)
@@ -380,49 +427,89 @@ class FtpExplorerActivity : Activity() {
             return listCurrentDirectory()
         }
 
+        /**
+         * Returns null only when SIZE confirms that the path is a file.
+         * FTP 550 alone is ambiguous (missing path, access denied, or not a directory).
+         */
+        @Synchronized fun listOrNull(directory: String): List<Entry>? {
+            val path = safeArgument(directory)
+            val cwdReply = sendCommand("CWD $path")
+            if (cwdReply.first == 250) return listCurrentDirectory()
+
+            if (cwdReply.first == 550 || cwdReply.first == 450) {
+                val sizeReply = sendCommand("SIZE $path")
+                if (sizeReply.first == 213) return null
+                error("Impossible de déterminer le type du chemin FTP : ${cwdReply.second}; SIZE : ${sizeReply.second}")
+            }
+
+            error(cwdReply.second)
+        }
+
         @Synchronized fun download(remote: String, target: File, onProgress:(Long,Long)->Unit={_,_->}) {
             val total=try {
                 val reply=sendCommand("SIZE ${safeArgument(remote)}")
                 if(reply.first==213) reply.second.substringAfter(' ').trim().toLongOrNull()?:-1L else -1L
             } catch(_:Exception){-1L}
-            val data=pasv()
-            command("RETR ${safeArgument(remote)}", 125, 150)
-            var transferred=0L
-            data.getInputStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer=ByteArray(64*1024)
-                    while(true){
-                        val count=input.read(buffer)
-                        if(count<0)break
-                        output.write(buffer,0,count)
-                        transferred+=count
-                        onProgress(transferred,total)
+            target.parentFile?.let { if(!it.exists()&&!it.mkdirs()) error("Impossible de créer le dossier local") }
+            val partial=File(target.parentFile, target.name + ".part")
+            if(partial.exists() && !partial.delete()) error("Impossible de nettoyer le téléchargement précédent")
+            try {
+                pasv().use { data ->
+                    command("RETR ${safeArgument(remote)}", 125, 150)
+                    var transferred=0L
+                    data.getInputStream().use { input ->
+                        partial.outputStream().use { output ->
+                            val buffer=ByteArray(64*1024)
+                            while(true){
+                                val count=input.read(buffer)
+                                if(count<0)break
+                                output.write(buffer,0,count)
+                                transferred+=count
+                                onProgress(transferred,total)
+                            }
+                            output.flush()
+                        }
                     }
+                    expect(readReply(), 226, 250)
+                    onProgress(transferred,if(total>0)total else transferred)
                 }
+                if(target.exists() && !target.isFile) error("La destination existe mais n’est pas un fichier")
+                val backup=File(target.parentFile, target.name + ".bak")
+                if(backup.exists() && !backup.delete()) error("Impossible de nettoyer la sauvegarde précédente")
+                val hadOriginal=target.exists()
+                if(hadOriginal && !target.renameTo(backup)) error("Impossible de protéger le fichier existant")
+                if(!partial.renameTo(target)) {
+                    if(hadOriginal) backup.renameTo(target)
+                    error("Impossible de finaliser le téléchargement")
+                }
+                if(hadOriginal) backup.delete()
+            } catch(e:Exception) {
+                partial.delete()
+                throw e
             }
-            expect(readReply(), 226, 250)
-            onProgress(transferred,if(total>0)total else transferred)
         }
 
         @Synchronized fun upload(source: File, remote: String, onProgress:(Long,Long)->Unit={_,_->}) {
+            require(source.isFile && source.canRead()) { "Fichier local illisible : ${source.name}" }
             val total=source.length()
-            val data=pasv()
-            command("STOR ${safeArgument(remote)}", 125, 150)
             var transferred=0L
-            source.inputStream().use { input ->
-                data.getOutputStream().use { output ->
-                    val buffer=ByteArray(64*1024)
-                    while(true){
-                        val count=input.read(buffer)
-                        if(count<0)break
-                        output.write(buffer,0,count)
-                        transferred+=count
-                        onProgress(transferred,total)
+            pasv().use { data ->
+                command("STOR ${safeArgument(remote)}", 125, 150)
+                source.inputStream().use { input ->
+                    data.getOutputStream().use { output ->
+                        val buffer=ByteArray(64*1024)
+                        while(true){
+                            val count=input.read(buffer)
+                            if(count<0)break
+                            output.write(buffer,0,count)
+                            transferred+=count
+                            onProgress(transferred,total)
+                        }
+                        output.flush()
                     }
-                    output.flush()
                 }
+                expect(readReply(), 226, 250)
             }
-            expect(readReply(), 226, 250)
             onProgress(transferred,total)
         }
 
@@ -444,8 +531,13 @@ class FtpExplorerActivity : Activity() {
             val parent=normalized.substringBeforeLast('/', "").ifBlank { "/" }
             require(name.isNotBlank() && name != "." && name != "..") { "Nom de fichier invalide" }
             command("CWD ${safeArgument(parent)}", 250)
-            deleteCurrentEntry(name,onProgress)
-            command("CWD ${safeArgument(parent)}", 250)
+            try {
+                deleteCurrentEntry(name,onProgress)
+            } finally {
+                // A failed recursive delete may leave the server inside a child folder.
+                // Restore the containing directory so the next FTP action starts predictably.
+                try { command("CWD ${safeArgument(parent)}", 250) } catch (_: Exception) {}
+            }
         }
 
         private fun deleteCurrentEntry(name:String,onProgress:(String)->Unit) {
@@ -455,7 +547,7 @@ class FtpExplorerActivity : Activity() {
             if(deleReply.first == 250) return
             if(deleReply.first != 550) error(deleReply.second)
             val directoryReply=sendCommand("CWD $safe")
-            if(directoryReply.first != 250) error(deleReply.second)
+            if(directoryReply.first != 250) error(directoryReply.second)
             val children=listCurrentDirectory()
             children.forEach { child -> deleteCurrentEntry(child.name,onProgress) }
             command("CWD ..", 250)

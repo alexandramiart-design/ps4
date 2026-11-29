@@ -10,6 +10,10 @@ import androidx.core.app.NotificationCompat
 import fi.iki.elonen.NanoHTTPD
 import java.io.File
 import java.net.URLConnection
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ServerService : Service() {
     companion object {
@@ -23,15 +27,21 @@ class ServerService : Service() {
     private lateinit var siteRoot: File
     private var cpuLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var watchdog: java.util.concurrent.ScheduledExecutorService? = null
+    @Volatile private var stopping = false
 
     override fun onCreate() {
         super.onCreate()
         siteRoot = File(filesDir, "site")
+        stopping = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Close the listening socket immediately before stopping the service.
+            stopping = true
+            watchdog?.shutdownNow()
+            watchdog = null
             server?.stop()
             server = null
             getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()
@@ -65,7 +75,11 @@ class ServerService : Service() {
             // Refresh bundled web assets on every start so an app update cannot
             // leave an older cached payload or exploit page in filesDir.
             installAssets(overwrite = true)
-            if (server == null) startHttpServer()
+            if (server?.isAlive != true) startHttpServer()
+            if (server?.isAlive != true || !isHttpResponsive()) {
+                throw IllegalStateException("Le serveur HTTP n'a pas répondu au contrôle de démarrage")
+            }
+            startWatchdog()
             getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", true).apply()
         } catch (e: Exception) {
             server?.stop()
@@ -128,6 +142,53 @@ class ServerService : Service() {
         copyDir("site", siteRoot)
     }
 
+    // Check an actual HTTP response, not only NanoHTTPD's thread state.
+    // A listener can remain alive while its socket or request handling is unusable.
+    private fun isHttpResponsive(): Boolean {
+        val connection = URL("http://127.0.0.1:$PORT/index.html").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 3000
+            connection.readTimeout = 3000
+            connection.useCaches = false
+            connection.instanceFollowRedirects = false
+            connection.responseCode == HttpURLConnection.HTTP_OK
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    // Monitor the real HTTP listener; the foreground-service flag alone is insufficient.
+    // If the listener dies while Android keeps this service alive, recreate it automatically.
+    private fun startWatchdog() {
+        watchdog?.shutdownNow()
+        watchdog = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "Afterglow-HTTP-watchdog").apply { isDaemon = true }
+        }.also { executor ->
+            executor.scheduleWithFixedDelay({
+                if (stopping) return@scheduleWithFixedDelay
+                try {
+                    if (server?.isAlive != true || !isHttpResponsive()) {
+                        synchronized(this) {
+                            if (!stopping && (server?.isAlive != true || !isHttpResponsive())) {
+                                try { server?.stop() } catch (_: Exception) {}
+                                server = null
+                                startHttpServer()
+                                if (server?.isAlive != true || !isHttpResponsive()) {
+                                    throw IllegalStateException("Le serveur HTTP ne répond toujours pas")
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Keep the watchdog alive so a later pass can retry recovery.
+                }
+            }, 30, 30, TimeUnit.SECONDS)
+        }
+    }
+
     private fun startHttpServer() {
         server = object : NanoHTTPD(PORT) {
             override fun serve(session: IHTTPSession): Response {
@@ -168,6 +229,9 @@ class ServerService : Service() {
     }
 
     override fun onDestroy() {
+        stopping = true
+        watchdog?.shutdownNow()
+        watchdog = null
         server?.stop()
         server = null
         getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()

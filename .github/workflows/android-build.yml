@@ -8,6 +8,12 @@ on:
       - 'PS4LocalServer-GitHub-Actions.zip'
       - '.github/workflows/android-build.yml'
       - 'Afterglow-overlay/**'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'PS4LocalServer-GitHub-Actions.zip'
+      - '.github/workflows/android-build.yml'
+      - 'Afterglow-overlay/**'
 
 permissions:
   contents: read
