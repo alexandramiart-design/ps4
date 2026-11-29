@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import fi.iki.elonen.NanoHTTPD
 import java.io.File
 import java.net.URLConnection
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ServerService : Service() {
     companion object {
@@ -23,15 +25,21 @@ class ServerService : Service() {
     private lateinit var siteRoot: File
     private var cpuLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var watchdog: java.util.concurrent.ScheduledExecutorService? = null
+    @Volatile private var stopping = false
 
     override fun onCreate() {
         super.onCreate()
         siteRoot = File(filesDir, "site")
+        stopping = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Close the listening socket immediately before stopping the service.
+            stopping = true
+            watchdog?.shutdownNow()
+            watchdog = null
             server?.stop()
             server = null
             getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()
@@ -65,7 +73,9 @@ class ServerService : Service() {
             // Refresh bundled web assets on every start so an app update cannot
             // leave an older cached payload or exploit page in filesDir.
             installAssets(overwrite = true)
-            if (server == null) startHttpServer()
+            if (server?.isAlive != true) startHttpServer()
+            if (server?.isAlive != true) throw IllegalStateException("Le serveur HTTP n'a pas démarré")
+            startWatchdog()
             getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", true).apply()
         } catch (e: Exception) {
             server?.stop()
@@ -128,6 +138,33 @@ class ServerService : Service() {
         copyDir("site", siteRoot)
     }
 
+    // Monitor the real HTTP listener; the foreground-service flag alone is insufficient.
+    // If the listener dies while Android keeps this service alive, recreate it automatically.
+    private fun startWatchdog() {
+        watchdog?.shutdownNow()
+        watchdog = Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "Afterglow-HTTP-watchdog").apply { isDaemon = true }
+        }.also { executor ->
+            executor.scheduleWithFixedDelay({
+                if (stopping) return@scheduleWithFixedDelay
+                try {
+                    if (server?.isAlive != true) {
+                        synchronized(this) {
+                            if (!stopping && server?.isAlive != true) {
+                                try { server?.stop() } catch (_: Exception) {}
+                                server = null
+                                startHttpServer()
+                                if (server?.isAlive != true) throw IllegalStateException("HTTP listener unavailable")
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Keep the watchdog alive so a later pass can retry recovery.
+                }
+            }, 30, 30, TimeUnit.SECONDS)
+        }
+    }
+
     private fun startHttpServer() {
         server = object : NanoHTTPD(PORT) {
             override fun serve(session: IHTTPSession): Response {
@@ -168,6 +205,9 @@ class ServerService : Service() {
     }
 
     override fun onDestroy() {
+        stopping = true
+        watchdog?.shutdownNow()
+        watchdog = null
         server?.stop()
         server = null
         getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", false).apply()
