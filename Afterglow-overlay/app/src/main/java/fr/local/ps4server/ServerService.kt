@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import fi.iki.elonen.NanoHTTPD
 import java.io.File
 import java.net.URLConnection
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -74,7 +76,9 @@ class ServerService : Service() {
             // leave an older cached payload or exploit page in filesDir.
             installAssets(overwrite = true)
             if (server?.isAlive != true) startHttpServer()
-            if (server?.isAlive != true) throw IllegalStateException("Le serveur HTTP n'a pas démarré")
+            if (server?.isAlive != true || !isHttpResponsive()) {
+                throw IllegalStateException("Le serveur HTTP n'a pas répondu au contrôle de démarrage")
+            }
             startWatchdog()
             getSharedPreferences("afterglow", MODE_PRIVATE).edit().putBoolean("server_running", true).apply()
         } catch (e: Exception) {
@@ -138,6 +142,24 @@ class ServerService : Service() {
         copyDir("site", siteRoot)
     }
 
+    // Check an actual HTTP response, not only NanoHTTPD's thread state.
+    // A listener can remain alive while its socket or request handling is unusable.
+    private fun isHttpResponsive(): Boolean {
+        val connection = URL("http://127.0.0.1:$PORT/index.html").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 3000
+            connection.readTimeout = 3000
+            connection.useCaches = false
+            connection.instanceFollowRedirects = false
+            connection.responseCode == HttpURLConnection.HTTP_OK
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     // Monitor the real HTTP listener; the foreground-service flag alone is insufficient.
     // If the listener dies while Android keeps this service alive, recreate it automatically.
     private fun startWatchdog() {
@@ -148,13 +170,15 @@ class ServerService : Service() {
             executor.scheduleWithFixedDelay({
                 if (stopping) return@scheduleWithFixedDelay
                 try {
-                    if (server?.isAlive != true) {
+                    if (server?.isAlive != true || !isHttpResponsive()) {
                         synchronized(this) {
-                            if (!stopping && server?.isAlive != true) {
+                            if (!stopping && (server?.isAlive != true || !isHttpResponsive())) {
                                 try { server?.stop() } catch (_: Exception) {}
                                 server = null
                                 startHttpServer()
-                                if (server?.isAlive != true) throw IllegalStateException("HTTP listener unavailable")
+                                if (server?.isAlive != true || !isHttpResponsive()) {
+                                    throw IllegalStateException("Le serveur HTTP ne répond toujours pas")
+                                }
                             }
                         }
                     }
