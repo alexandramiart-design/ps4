@@ -23,9 +23,10 @@ find_tool() {
   return 1
 }
 
-CREATE_FSELF="$(find_tool create-fself)"
-CREATE_GP4="$(find_tool create-gp4)"
+CREATE_EBOOT="$(find_tool create-eboot)"
+CREATE_GP4="${PWD}/tools/create-gp4"
 PKGTOOL="$(find_tool PkgTool.Core)"
+test -x "$CREATE_GP4" || { echo "ERROR: create-gp4 helper was not built at $CREATE_GP4" >&2; exit 1; }
 
 printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz8sAAAAASUVORK5CYII=' | base64 -d > sce_sys/icon0.png
 
