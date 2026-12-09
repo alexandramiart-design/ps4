@@ -6,15 +6,8 @@ SDK="$OO_PS4_TOOLCHAIN"
 BIN="$SDK/bin/linux"
 mkdir -p build sce_sys
 
-python3 - <<'PY'
-import struct, zlib
-w=h=512
-raw=b''.join(b'\x00'+bytes((13,25,48,255))*w for _ in range(h))
-def chunk(t,d):
-    return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
-png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',w,h,8,6,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
-open('sce_sys/icon0.png','wb').write(png)
-PY
+# Minimal valid PNG placeholder; avoids extra host-side dependencies in the SDK container.
+printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz8sAAAAASUVORK5CYII=' | base64 -d > sce_sys/icon0.png
 
 clang++ --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
   -isysroot "$SDK" -isystem "$SDK/include" -isystem "$SDK/include/c++/v1" \
