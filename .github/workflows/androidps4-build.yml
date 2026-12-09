@@ -1,0 +1,33 @@
+name: AndroidPS4 Cloud Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/androidps4-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout AndroidPS4
+        uses: actions/checkout@v4
+
+      - name: Build PS4 PKG with OpenOrbis in the cloud
+        uses: OpenOrbis/toolchain-action@main
+        with:
+          version: v0.5.1
+          command: cd native && bash build.sh
+
+      - name: Upload PKG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AndroidPS4-dev-pkg
+          path: native/*.pkg
+          if-no-files-found: error
+          retention-days: 14
