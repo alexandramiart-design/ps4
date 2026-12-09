@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AndroidPS4 — Prototype</title>
+<style>
+:root{color-scheme:dark;--bg:#06102c;--panel:#0b1a42;--panel2:#10265a;--line:#203d7b;--blue:#0757e8;--cyan:#23a8ff;--muted:#a9b8da;--white:#f5f8ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 68% 42%,#102b68 0,#08183e 45%,#040b20 100%);color:var(--white);font:16px/1.45 Arial,Helvetica,sans-serif;min-height:100vh}
+header{height:94px;border-bottom:1px solid #163b83;display:flex;align-items:center;padding:0 34px;gap:18px;background:#06102cbb}
+.logo{width:48px;height:48px;border-radius:14px;background:#0b54dc;display:grid;place-items:center;font-size:27px;font-weight:800;box-shadow:0 0 25px #0864ff55}
+.brand{font-size:25px;font-weight:700;letter-spacing:.2px}.sub{color:#aebde0;font-size:13px;margin-top:3px}.status{margin-left:auto;color:#d4def4;font-size:14px}.dot{display:inline-block;width:9px;height:9px;background:#49d78b;border-radius:50%;margin:0 7px 0 14px}
+main{display:grid;grid-template-columns:270px 1fr;min-height:calc(100vh - 154px)}
+nav{padding:24px 14px;border-right:1px solid #183b80;background:#07153688}
+nav button{width:100%;text-align:left;color:#dfe8ff;background:transparent;border:1px solid transparent;padding:15px 16px;border-radius:8px;font-size:16px;margin:4px 0;cursor:pointer}
+nav button.active{background:linear-gradient(90deg,#0755e6,#073cb3);border-color:#1681ff;box-shadow:0 0 18px #006aff55;color:white}
+nav button span{display:inline-block;width:30px;font-size:20px}
+section{padding:30px 34px;min-width:0}.topline{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}h1{font-size:23px;margin:0}.hint{color:var(--muted);font-size:13px}
+.list{display:grid;gap:10px}.app{display:flex;align-items:center;gap:17px;padding:12px 16px;border:1px solid #1e3c7b;border-radius:10px;background:#071431b8;min-height:82px;cursor:pointer}.app.selected,.app:focus{outline:none;border-color:#238bff;background:#0c2865;box-shadow:0 0 15px #006bff44}
+.appicon{width:54px;height:54px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:24px;background:#edf2ff;color:#15234a;flex:none}.appicon.yt{color:#ed1b24}.appicon.nf{background:#08090d;color:#e50914}.appicon.generic{background:#183e7c;color:#b9d6ff}
+.appname{font-size:17px;font-weight:700}.pkg{font-size:12px;color:#aabbe0;margin-top:3px}.version{margin-left:auto;color:#bdc9e6;font-size:13px}
+.actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap} .action{background:#0b2d70;border:1px solid #2856a3;color:#edf4ff;padding:11px 16px;border-radius:7px;cursor:pointer}.action.primary{background:#0757df;border-color:#2685ff}.action:focus,button:focus{outline:2px solid #8ccaff;outline-offset:2px}
+.panel{max-width:760px;background:#071634bb;border:1px solid #1e3c7b;border-radius:12px;padding:22px}.panel p{color:#b5c5e5}.drop{border:1px dashed #3c70bb;border-radius:10px;padding:34px;text-align:center;background:#0a1c42;margin:16px 0}.drop strong{display:block;font-size:18px;margin-bottom:6px}.drop small{color:#aebde0}.file{display:none}.notice{font-size:12px;color:#aebde0;margin-top:15px}.empty{padding:35px;text-align:center;color:#aebde0;border:1px dashed #28477e;border-radius:10px}
+footer{height:60px;border-top:1px solid #173b80;background:#050d23;display:flex;align-items:center;padding:0 30px;color:#c3d0ed;font-size:13px;gap:25px}.key{display:inline-grid;place-items:center;border:1px solid #8295bd;border-radius:50%;width:21px;height:21px;margin-right:7px;color:white}
+.toast{position:fixed;bottom:76px;right:24px;background:#102b60;border:1px solid #4285d7;padding:12px 16px;border-radius:8px;display:none;max-width:360px;box-shadow:0 8px 30px #0008}
+@media(max-width:720px){header{padding:0 15px}.status{display:none}main{grid-template-columns:1fr}nav{display:flex;overflow:auto;border-right:0;border-bottom:1px solid #183b80;padding:8px}nav button{white-space:nowrap;width:auto;margin:0 3px;padding:10px}section{padding:20px 14px}.version{display:none}footer{gap:12px;padding:0 12px;font-size:11px}}
+</style>
+</head>
+<body>
+<header><div class="logo">A</div><div><div class="brand">AndroidPS4 <span style="font-weight:400;color:#b8c8e8">v0.1.0</span></div><div class="sub">Lanceur et gestionnaire d’applications Android — prototype d’interface</div></div><div class="status">PS4 FW 14.00 <span class="dot"></span>GoldHEN requis</div></header>
+<main>
+<nav aria-label="Menu principal">
+<button class="active" data-page="apps"><span>▦</span>Applications</button>
+<button data-page="install"><span>⇩</span>Installer un APK</button>
+<button data-page="files"><span>▱</span>Gestionnaire de fichiers</button>
+<button data-page="settings"><span>⚙</span>Paramètres</button>
+<button data-page="about"><span>ⓘ</span>Informations</button>
+</nav>
+<section id="content"></section>
+</main>
+<footer><span><b class="key">✕</b>Ouvrir</span><span><b class="key">○</b>Retour</span><span><b class="key">△</b>Options</span><span><b class="key">□</b>Actualiser</span><span style="margin-left:auto">AndroidPS4 — prototype UI v0.1.0</span></footer>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const content=document.querySelector('#content'),toast=document.querySelector('#toast');let page='apps',selected=0,apps=[];
+const demo=[{name:'YouTube',pkg:'com.google.android.youtube',version:'—',size:'—',icon:'▶',kind:'yt',demo:true},{name:'Netflix',pkg:'com.netflix.mediaclient',version:'—',size:'—',icon:'N',kind:'nf',demo:true},{name:'Disney+',pkg:'com.disney.plus',version:'—',size:'—',icon:'D+',kind:'generic',demo:true}];
+function notify(t){toast.textContent=t;toast.style.display='block';setTimeout(()=>toast.style.display='none',3600)}
+function render(){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+if(page==='apps'){content.innerHTML='<div class="topline"><h1>Applications</h1><span class="hint">Bibliothèque locale</span></div><div class="list">'+(apps.length?apps.map((a,i)=>row(a,i)).join(''):'<div class="empty">Aucune application importée.<br>Choisis « Installer un APK » pour sélectionner un fichier.</div>')+'</div><div class="actions"><button class="action primary" id="launch">✕ Lancer</button><button class="action" id="remove">△ Désinstaller</button><button class="action" id="refresh">□ Actualiser</button></div><div class="notice">Les lignes de démonstration ne sont pas des applications installées. L’exécution Android n’est pas encore intégrée.</div>';content.querySelectorAll('.app').forEach((el,i)=>el.onclick=()=>{selected=i;render()});document.querySelector('#launch')?.addEventListener('click',()=>notify('Le moteur Android n’est pas encore intégré : lancement indisponible dans ce prototype.'));document.querySelector('#remove')?.addEventListener('click',()=>notify('Gestion réelle des paquets à intégrer au moteur Android.'));document.querySelector('#refresh')?.addEventListener('click',()=>notify('Bibliothèque actualisée (prototype).'));}
+if(page==='install'){content.innerHTML='<div class="topline"><h1>Installer un APK</h1><span class="hint">Import de fichier — prototype</span></div><div class="panel"><p>Sélectionne un fichier APK depuis ton appareil ou un dossier accessible.</p><div class="drop"><strong>⇧ Sélectionner un fichier APK</strong><small>Fichier .apk uniquement — aucune installation réelle dans cette version</small><br><br><button class="action primary" id="pick">Parcourir les fichiers</button><input class="file" id="apk" type="file" accept=".apk,application/vnd.android.package-archive"></div><div id="picked" class="hint">Aucun fichier sélectionné.</div><div class="notice">Cette version permet uniquement de tester le parcours de sélection. L’analyse, l’installation et l’exécution nécessitent le moteur Android compatible OrbisOS.</div></div>';document.querySelector('#pick').onclick=()=>document.querySelector('#apk').click();document.querySelector('#apk').onchange=e=>{const f=e.target.files[0];document.querySelector('#picked').textContent=f?f.name+' — '+(f.size/1048576).toFixed(1)+' Mo':'Aucun fichier sélectionné.';if(f)notify('Fichier sélectionné. Import réel indisponible dans ce prototype.');};}
+if(page==='files'){content.innerHTML='<div class="topline"><h1>Gestionnaire de fichiers</h1></div><div class="panel"><p>Emplacements prévus pour la future version native :</p><div class="list"><div class="app"><div class="appicon generic">USB</div><div><div class="appname">Périphérique USB</div><div class="pkg">Détection à implémenter</div></div></div><div class="app"><div class="appicon generic">APK</div><div><div class="appname">/data/androidps4/apk/</div><div class="pkg">Bibliothèque locale prévue</div></div></div></div></div>';}
+if(page==='settings'){content.innerHTML='<div class="topline"><h1>Paramètres</h1></div><div class="panel"><p><b>Console cible</b><br>PS4 série 10 — firmware 14.00</p><p><b>Contrôleur</b><br>DualShock 4</p><p><b>Langue</b><br>Français</p><p><b>Moteur Android</b><br>Non intégré — étude de portage nécessaire</p></div>';}
+if(page==='about'){content.innerHTML='<div class="topline"><h1>Informations</h1></div><div class="panel"><h2>AndroidPS4 v0.1.0</h2><p>Prototype de l’interface du lanceur Android pour PS4.</p><p>Objectif : importer des APK, les afficher dans une bibliothèque et les lancer au moyen d’un environnement Android porté sur OrbisOS.</p><p><b>État :</b> interface prototype uniquement. Aucun PKG installable n’est fourni par cette page.</p></div>';}
+}
+function row(a,i){return '<div class="app '+(selected===i?'selected':'')+'" tabindex="0"><div class="appicon '+(a.kind||'generic')+'">'+(a.icon||'APK')+'</div><div><div class="appname">'+escapeHtml(a.name)+'</div><div class="pkg">'+escapeHtml(a.pkg||'Paquet non analysé')+'</div></div><div class="version">'+(a.demo?'Exemple UI':escapeHtml(a.size||''))+'</div></div>'}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{page=b.dataset.page;render()});render();
+</script>
+</body></html>
