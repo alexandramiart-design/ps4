@@ -28,7 +28,9 @@ CREATE_GP4="${PWD}/tools/create-gp4"
 PKGTOOL="$(find_tool PkgTool.Core)"
 test -x "$CREATE_GP4" || { echo "ERROR: create-gp4 helper was not built at $CREATE_GP4" >&2; exit 1; }
 
-printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jz8sAAAAASUVORK5CYII=' | base64 -d > sce_sys/icon0.png
+# Reuse the official OpenOrbis icon template instead of packaging a 1x1 placeholder.
+test -s "$SDK/bin/data/icon0.png" || { echo "ERROR: SDK icon0.png template is missing" >&2; exit 1; }
+cp "$SDK/bin/data/icon0.png" sce_sys/icon0.png
 
 clang++ --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
   -isysroot "$SDK" -isystem "$SDK/include" -isystem "$SDK/include/c++/v1" \
