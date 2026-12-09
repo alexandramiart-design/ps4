@@ -18,6 +18,8 @@ find_tool() {
   echo "ERROR: OpenOrbis tool '$name' was not found. SDK root: $SDK" >&2
   echo "SDK top-level entries:" >&2
   ls -la "$SDK" >&2 || true
+  echo "SDK bin tree:" >&2
+  find "$SDK/bin" -maxdepth 3 -type f -printf "%p\\n" >&2 || true
   return 1
 }
 
