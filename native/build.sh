@@ -40,7 +40,7 @@ ld.lld -m elf_x86_64 -pie --script "$SDK/link.x" --eh-frame-hdr \
   -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad \
   -lSceSysmodule -lSDL2 -lSceAudioOut "$SDK/lib/crt1.o"
 
-"$CREATE_FSELF" -in=build/AndroidPS4.elf -out=build/AndroidPS4.oelf \
+"$CREATE_EBOOT" -in=build/AndroidPS4.elf -out=build/AndroidPS4.oelf \
   --eboot "eboot.bin" --paid 0x3800000000000011
 
 "$PKGTOOL" sfo_new sce_sys/param.sfo
