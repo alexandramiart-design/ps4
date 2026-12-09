@@ -27,7 +27,7 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/OpenOrbis/create-gp4.git /tmp/create-gp4
           mkdir -p native/tools
-          cd /tmp/create-gp4
+          cd /tmp/create-gp4/cmd/create-gp4
           GO111MODULE=off go build -o "$GITHUB_WORKSPACE/native/tools/create-gp4" .
 
       - name: Pull official OpenOrbis build container
