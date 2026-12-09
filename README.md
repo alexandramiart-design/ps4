@@ -1,42 +1,22 @@
 # AndroidPS4
 
-AndroidPS4 is an experimental PS4 homebrew project inspired by the simple library-and-launcher workflow of PCPS4.
-
-## Goal
-
-Build a minimal PS4 application with:
-- an **Applications** library;
-- **Install APK** file selection/import;
-- application metadata and package list;
-- launch/remove actions for applications supported by the Android runtime;
-- DualShock 4 navigation and a French interface.
-
-## Important technical status
-
-This repository starts with the interface prototype and project architecture. It is **not yet an installable PKG**, and it does not yet execute Android APKs.
-
-A PS4 application cannot run an APK merely by parsing or storing it. A compatible Android userspace/runtime must be ported to OrbisOS, including an ARM/ARM64 execution strategy, Android framework services, graphics/input/audio integration, and package lifecycle support. Android-on-Linux projects are research references, not drop-in PS4 solutions.
-
-The first milestone is the launcher UI and APK library workflow. Runtime integration is a separate engineering milestone and must be validated on real PS4 hardware running firmware 14.00.
+AndroidPS4 is an experimental PS4 homebrew launcher project. The goal is a single installable PS4 PKG with a simple applications library and an Android runtime integrated inside the project.
 
 ## Target
+- PS4 CUH-10xx / Aeolia (exact hardware revision still to be confirmed)
+- Firmware 14.00 and GoldHEN
+- French interface and DualShock 4 navigation
 
-- Console: PS4 CUH-10xx / Aeolia (hardware identification to be confirmed)
-- Firmware: 14.00
-- Homebrew environment: GoldHEN
-- UI language: French
-- Controller: DualShock 4
+## Current implementation
+- `prototype/`: browser-based visual reference.
+- `native/launcher/main.cpp`: first SDL2 native rendering/input bootstrap.
+- `native/build.sh`: OpenOrbis compile and PKG packaging script.
+- `.github/workflows/androidps4-build.yml`: cloud build using the official OpenOrbis toolchain container. The PKG is uploaded as a short-lived workflow artifact after a successful build.
 
-## Repository layout
+## Important limitations
+The native bootstrap is not an Android emulator. APK import, manifest parsing, Android ART/framework services, ARM/ARM64 translation, and real APK installation/launch are not implemented. Android apps cannot run on OrbisOS merely because their APK files are copied into the console.
 
-- `prototype/`: browser preview of the intended launcher interface (visual/interaction prototype only).
-- `docs/ARCHITECTURE.md`: runtime and porting plan.
-- `docs/STATUS.md`: current milestones and known blockers.
+A successful CI build would only prove that the native development package compiles. It does not prove that the package launches on the user's PS4; hardware testing on firmware 14.00 with GoldHEN is still required. Do not treat an untested artifact as a stable release.
 
-## Build status
-
-No PS4 PKG is produced by this initial commit. Do not install this prototype on a console. A real PKG requires a native OrbisOS application, a compatible toolchain, and on-console testing.
-
-## Inspiration and licensing
-
-The UX goal is inspired by the PCPS4 launcher workflow. AndroidPS4 is a separate project with its own name, assets, and implementation. Do not copy PCPS4 source files or assets without reviewing and complying with their applicable licenses and notices.
+## Build
+Push changes under `native/` or the workflow file to trigger the cloud build, or run the workflow manually from GitHub Actions. No local OpenOrbis installation is required.
