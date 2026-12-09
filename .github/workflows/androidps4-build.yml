@@ -25,9 +25,9 @@ jobs:
 
       - name: Build OpenOrbis create-gp4 helper
         run: |
-          git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/openorbis-src
+          git clone --depth 1 https://github.com/OpenOrbis/create-gp4.git /tmp/create-gp4
           mkdir -p native/tools
-          cd /tmp/openorbis-src/src/tools/create-gp4
+          cd /tmp/create-gp4
           GO111MODULE=off go build -o "$GITHUB_WORKSPACE/native/tools/create-gp4" .
 
       - name: Pull official OpenOrbis build container
