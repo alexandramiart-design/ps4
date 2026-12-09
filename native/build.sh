@@ -13,10 +13,12 @@ clang++ --target=x86_64-pc-freebsd12-elf -fPIC -funwind-tables -c \
   -isysroot "$SDK" -isystem "$SDK/include" -isystem "$SDK/include/c++/v1" \
   -o build/main.o launcher/main.cpp
 
+# SDL2's PS4 audio backend references sceAudioOut*; link that SDK library
+# after SDL2 so its symbols are resolved from the static archive.
 ld.lld -m elf_x86_64 -pie --script "$SDK/link.x" --eh-frame-hdr \
   -L"$SDK/lib" -o build/AndroidPS4.elf build/main.o \
   -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad \
-  -lSceSysmodule -lSDL2 "$SDK/lib/crt1.o"
+  -lSceSysmodule -lSDL2 -lSceAudioOut "$SDK/lib/crt1.o"
 
 "$BIN/create-fself" -in=build/AndroidPS4.elf -out=build/AndroidPS4.oelf \
   --eboot "eboot.bin" --paid 0x3800000000000011
