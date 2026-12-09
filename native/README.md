@@ -1,11 +1,22 @@
-# AndroidPS4 native bootstrap
+# Native PS4 launcher — bootstrap
 
-This is the first native rendering/bootstrap milestone, not an Android emulator.
+The native directory now contains the first SDL2 rendering/input bootstrap and a cloud PKG build script.
 
-- Target: PS4 homebrew package for GoldHEN, initial target firmware 14.00.
-- Build: GitHub Actions using the official OpenOrbis toolchain action; no local SDK install required.
-- Current code: SDL2 graphics initialization, a simple five-row navigation surface, keyboard/joystick navigation.
-- Not implemented: APK parsing/install/launch, Android ART/framework/runtime, ARM translation, streaming DRM.
-- The generated package is a development bootstrap only. It must pass CI and be tested on the target PS4 before being called usable.
+## Cloud build
+GitHub Actions uses the official `openorbisofficial/toolchain:v0.5.1` container. No local SDK installation is required. The workflow uploads the generated development PKG as an Actions artifact only after a successful build.
 
-The workflow uploads the generated PKG as a GitHub Actions artifact. It does not publish an untested release.
+## Implemented in this milestone
+- SDL2 video initialization and software renderer.
+- Basic five-row menu surface.
+- Keyboard and joystick hat navigation.
+- PKG metadata and icon generation in the build script.
+
+## Not implemented
+- Production-ready menu typography and complete navigation.
+- Native USB/PS4 storage file picker.
+- APK manifest parsing, installation, or launch.
+- Android runtime, ART, Android framework services, or ARM/ARM64 binary translation.
+- Streaming DRM/Widevine support.
+
+## Validation
+A successful cloud build is only a compile/package check. The package must still be installed and tested on the target PS4 CUH-10xx, firmware 14.00, with GoldHEN. Do not label it Android-capable until an Android test APK has been installed and launched successfully on real hardware.
