@@ -18,6 +18,18 @@ jobs:
       - name: Checkout AndroidPS4
         uses: actions/checkout@v4
 
+      - name: Set up Go for OpenOrbis packaging helper
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Build OpenOrbis create-gp4 helper
+        run: |
+          git clone --depth 1 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain.git /tmp/openorbis-src
+          mkdir -p native/tools
+          cd /tmp/openorbis-src/src/tools/create-gp4
+          GO111MODULE=off go build -o "$GITHUB_WORKSPACE/native/tools/create-gp4" .
+
       - name: Pull official OpenOrbis build container
         run: docker pull openorbisofficial/toolchain:v0.5.1
 
