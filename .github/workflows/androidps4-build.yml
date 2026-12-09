@@ -18,11 +18,16 @@ jobs:
       - name: Checkout AndroidPS4
         uses: actions/checkout@v4
 
-      - name: Build PS4 PKG with OpenOrbis in the cloud
-        uses: OpenOrbis/toolchain-action@main
-        with:
-          version: v0.5.1
-          command: cd native && bash build.sh
+      - name: Pull official OpenOrbis build container
+        run: docker pull openorbisofficial/toolchain:v0.5.1
+
+      - name: Compile and package AndroidPS4
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            openorbisofficial/toolchain:v0.5.1 \
+            bash -lc "cd native && bash build.sh"
 
       - name: Upload PKG artifact
         uses: actions/upload-artifact@v4
