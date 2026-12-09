@@ -42,8 +42,22 @@ ld.lld -m elf_x86_64 -pie --script "$SDK/link.x" --eh-frame-hdr \
   -lc -lkernel -lc++ -lSceUserService -lSceVideoOut -lScePad \
   -lSceSysmodule -lSDL2 -lSceAudioOut "$SDK/lib/crt1.o"
 
+# Validate the linked ELF before handing it to OpenOrbis. This makes malformed
+# headers/segments visible in the Actions log instead of hiding them behind
+# create-eboot's generic FSELF EOF error.
+test -s build/AndroidPS4.elf || { echo "ERROR: linker did not produce a non-empty ELF" >&2; exit 1; }
+if command -v readelf >/dev/null 2>&1; then
+  readelf -h build/AndroidPS4.elf
+  readelf -l build/AndroidPS4.elf
+else
+  echo "WARNING: readelf is unavailable; skipping ELF header diagnostics" >&2
+fi
+
+# create-eboot in the v0.5.1 toolchain writes the final SELF to -out.
 "$CREATE_EBOOT" -in=build/AndroidPS4.elf -out=eboot.bin \
-  --paid 0x3800000000000011
+  --paid 0x3800000000000011 --ptype=fake
+
+test -s eboot.bin || { echo "ERROR: create-eboot did not produce eboot.bin" >&2; exit 1; }
 
 "$PKGTOOL" sfo_new sce_sys/param.sfo
 "$PKGTOOL" sfo_setentry sce_sys/param.sfo APP_TYPE --type Integer --maxsize 4 --value 1
